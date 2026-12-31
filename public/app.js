@@ -23,6 +23,7 @@ const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-
 let S = { // session
   token: localStorage.getItem("bo_token") || "", role: localStorage.getItem("bo_role") || "",
   name: localStorage.getItem("bo_name") || "", demo: localStorage.getItem("bo_demo") === "1",
+  isAppOwner: localStorage.getItem("bo_owner") === "1",
 };
 let D = null; // shop data
 let view = "home", param = null, catFilter = "الكل", clientMode = false, searchQ = "";
@@ -109,6 +110,8 @@ function vLogin(msg = "") {
     <div style="height:10px"></div>
     <button class="btn ghost" onclick="go('signup')">صايب حساب المدير (محل جديد)</button>
     <div style="height:10px"></div>
+    <button class="btn ghost" onclick="go('jointeam')">عطاني مدير المحل كود فريق</button>
+    <div style="height:10px"></div>
     <button class="btn gold" onclick="doDemo()">شوف عينة ببيانات مثال</button>
     <p class="mut center">العينة غير للتجربة، البيانات ديالها مثال ومحلية في هاد التيليفون.</p>
   </div>`;
@@ -116,14 +119,15 @@ function vLogin(msg = "") {
 async function doLogin() {
   try {
     const j = await api("/login", { method: "POST", body: { username: $("#li-user").value, password: $("#li-pass").value } });
-    S = { token: j.token, role: j.role, name: j.displayName, demo: false }; D = j.data;
+    S = { token: j.token, role: j.role, name: j.displayName, demo: false, isAppOwner: !!j.isAppOwner }; D = j.data;
     localStorage.setItem("bo_token", S.token); localStorage.setItem("bo_role", S.role);
+    localStorage.setItem("bo_owner", S.isAppOwner ? "1" : "0");
     localStorage.setItem("bo_name", S.name); localStorage.removeItem("bo_demo");
     go("home");
   } catch (e) { $("#app").innerHTML = vLogin(e.message); }
 }
 function doDemo() {
-  S = { token: "", role: "manager", name: "المدير (مثال)", demo: true };
+  S = { token: "", role: "manager", name: "المدير (مثال)", demo: true, isAppOwner: false };
   try { D = JSON.parse(localStorage.getItem("bo_demo_data")) || seedDemo(); } catch { D = seedDemo(); }
   localStorage.setItem("bo_demo", "1"); save(); go("home");
 }
@@ -152,16 +156,76 @@ async function doSignup() {
     const j = await api("/signup", { method: "POST", body: {
       shopName: vals.shop, displayName: vals.name,
       username: vals.user, password: $("#su-pass").value, activationCode: code } });
-    S = { token: j.token, role: j.role, name: j.displayName, demo: false }; D = j.data;
+    S = { token: j.token, role: j.role, name: j.displayName, demo: false, isAppOwner: !!j.isAppOwner }; D = j.data;
     localStorage.setItem("bo_token", S.token); localStorage.setItem("bo_role", S.role);
+    localStorage.setItem("bo_owner", S.isAppOwner ? "1" : "0");
     localStorage.setItem("bo_name", S.name); localStorage.removeItem("bo_demo");
     go("home");
   } catch (e) { $("#app").innerHTML = vSignup(e.message, vals); }
 }
+function vJoinTeam(msg = "", vals = {}) {
+  return `<img class="logo" src="logo.png" alt="Baron Optic">
+  <h1 class="center">دخول الفريق</h1>
+  <p class="center mut">الكود عطاه ليك مدير المحل، صالح غير دقيقة وحدة: عمر المعلومات هي اللولة، عاد طلب الكود ودخلو بسرعة.</p>
+  ${msg ? `<div class="err">${esc(msg)}</div>` : ""}
+  <div class="card">
+    <label>سميتك</label><input id="jt-name" value="${esc(vals.name || "")}">
+    <label>سمية الدخول</label><input id="jt-user" autocomplete="username" value="${esc(vals.user || "")}">
+    <label>كلمة السر (6 حروف على الأقل)</label><input id="jt-pass" type="password" autocomplete="new-password">
+    <label>كود الفريق</label><input id="jt-code" autocomplete="off">
+    <div style="height:14px"></div>
+    <button class="btn" onclick="doJoinTeam()">دخل للفريق</button>
+    <div style="height:10px"></div>
+    <button class="btn ghost" onclick="go('login')">رجوع للدخول</button>
+  </div>`;
+}
+async function doJoinTeam() {
+  const vals = { name: $("#jt-name").value, user: $("#jt-user").value };
+  try {
+    const j = await api("/join-team", { method: "POST", body: {
+      displayName: vals.name, username: vals.user,
+      password: $("#jt-pass").value, teamCode: $("#jt-code").value.trim() } });
+    S = { token: j.token, role: j.role, name: j.displayName, demo: false, isAppOwner: !!j.isAppOwner }; D = j.data;
+    localStorage.setItem("bo_token", S.token); localStorage.setItem("bo_role", S.role);
+    localStorage.setItem("bo_name", S.name); localStorage.setItem("bo_owner", "0"); localStorage.removeItem("bo_demo");
+    go("home");
+  } catch (e) { $("#app").innerHTML = vJoinTeam(e.message, vals); }
+}
+let teamCodeTimer = null;
+async function makeTeamCode() {
+  try {
+    const j = await api("/team/code", { method: "POST", body: { role: $("#tc-role").value } });
+    let left = j.expiresInSeconds || 60;
+    const msg = "السلام، هادا كود دخول الفريق ديال المحل: " + j.code + " — صالح غير دقيقة وحدة، عمر المعلومات هي اللولة ودخلو في الآخر بسرعة.";
+    document.querySelector("#team-code-box").innerHTML =
+      `<p style="text-align:center;font-size:24px;font-weight:bold" dir="ltr">${esc(j.code)}</p>
+       <p class="mut center" id="team-code-count"></p>
+       <button class="btn ghost" onclick="navigator.clipboard&&navigator.clipboard.writeText('${j.code}');alert('تنسخ الكود')">نسخ الكود</button>
+       <div style="height:10px"></div>
+       <a class="btn gold" style="display:block;text-align:center" target="_blank" href="https://wa.me/?text=${encodeURIComponent(msg)}">صيفط في واتساب</a>`;
+    clearInterval(teamCodeTimer);
+    const tick = () => { const el = document.querySelector("#team-code-count"); if (!el) { clearInterval(teamCodeTimer); return; }
+      el.textContent = left > 0 ? ("الكود كيسالي في " + left + " ثانية — صيفطو دابا") : "سالى هاد الكود، صايب كود جديد";
+      if (left-- <= 0) clearInterval(teamCodeTimer); };
+    tick(); teamCodeTimer = setInterval(tick, 1000);
+  } catch (e) { alert(e.message); }
+}
+async function loadTeam() {
+  try {
+    const j = await api("/team");
+    const el = document.querySelector("#team-list"); if (!el) return;
+    el.innerHTML = j.team.map(m => `<div class="kv"><span>${esc(m.display_name)} <span class="mut">${esc(m.username)} · ${m.role === "manager" ? "مدير" : "مستخدم"}</span></span>
+      ${m.display_name !== S.name ? `<button class="btn ghost" style="width:auto;padding:6px 14px" onclick="if(confirm('تحذف هاد العضو ويتقطع وصولو؟'))removeTeam(${m.id})">حذف</button>` : ""}</div>`).join("");
+  } catch (e) {}
+}
+async function removeTeam(id) {
+  try { await api("/team/remove", { method: "POST", body: { accountId: id } }); loadTeam(); }
+  catch (e) { alert(e.message); }
+}
 function doLogout() {
   if (!S.demo) api("/logout", { method: "POST" }).catch(() => {});
-  S = { token: "", role: "", name: "", demo: false }; D = null; clientMode = false;
-  ["bo_token", "bo_role", "bo_name", "bo_demo"].forEach(k => localStorage.removeItem(k));
+  S = { token: "", role: "", name: "", demo: false, isAppOwner: false }; D = null; clientMode = false;
+  ["bo_token", "bo_role", "bo_name", "bo_demo", "bo_owner"].forEach(k => localStorage.removeItem(k));
   go("login");
 }
 
@@ -594,9 +658,39 @@ async function vTrack(tokenStr) {
        <p class="mut">تأكد بلي سكانيتي QR ديال التوصيل ديالك.</p></div>`}`;
 }
 
+
+// ---------- كود التفعيل: غير صاحب التطبيق ----------
+let actCodeTimer = null;
+function ownerCodeCard() {
+  if (!S.isAppOwner || S.demo) return "";
+  return `<div class="card"><h2>كود تفعيل لكليان جديد</h2>
+  <p class="mut">ملي يتصل بيك مول محل بغا يدخل، صايب ليه كود وصيفطو ليه وانت معاه على اتصال. الكود صالح غير دقيقة وحدة وكيستعمل مرة وحدة، وملي تصايب كود جديد القديم كيتلغى.</p>
+  <button class="btn" onclick="makeActivationCode()">صايب كود تفعيل</button>
+  <div id="act-code-box"></div></div>`;
+}
+async function makeActivationCode() {
+  try {
+    const j = await api("/owner/codes", { method: "POST", body: {} });
+    let left = j.expiresInSeconds || 60;
+    const msg = "السلام، هادا كود التفعيل ديال Baron Optic: " + j.code + " — صالح غير دقيقة وحدة، عمر المعلومات هي اللولة ودخلو في الآخر بسرعة.";
+    document.querySelector("#act-code-box").innerHTML =
+      `<p style="text-align:center;font-size:26px;font-weight:bold;letter-spacing:1px" dir="ltr">${esc(j.code)}</p>
+       <p class="mut center" id="act-code-count"></p>
+       <button class="btn ghost" onclick="navigator.clipboard&&navigator.clipboard.writeText('${j.code}');alert('تنسخ الكود')">نسخ الكود</button>
+       <div style="height:10px"></div>
+       <a class="btn gold" style="display:block;text-align:center" target="_blank" href="https://wa.me/?text=${encodeURIComponent(msg)}">صيفط في واتساب</a>`;
+    clearInterval(actCodeTimer);
+    const tick = () => { const el = document.querySelector("#act-code-count"); if (!el) { clearInterval(actCodeTimer); return; }
+      el.textContent = left > 0 ? ("الكود كيسالي في " + left + " ثانية — صيفطو دابا") : "سالى هاد الكود، صايب كود جديد";
+      if (left-- <= 0) clearInterval(actCodeTimer); };
+    tick(); actCodeTimer = setInterval(tick, 1000);
+  } catch (e) { alert(e.message); }
+}
+
 // ---------- المزيد / النسخ الاحتياطي ----------
 function vMore() {
   return `<h1>المزيد</h1>
+  ${ownerCodeCard()}
   <div class="card">
     <div class="list-item" onclick="go('catalog')"><span>الكاتالوغ</span><span>›</span></div>
     <div class="list-item" onclick="go('stock')"><span>المخزون</span><span>›</span></div>
@@ -650,7 +744,15 @@ function vSettings() {
     <label>سمية الدخول</label><input id="us-user">
     <label>كلمة السر</label><input id="us-pass" type="password">
     <div style="height:12px"></div><button class="btn ghost" onclick="addUser()">زيد المستخدم</button>
-    <p class="mut">المستخدم كيخدم على الملفات والزبناء، وما كيشوفش التقارير والربح وكلفة الشراء.</p></div>` : ""}`;
+    <p class="mut">المستخدم كيخدم على الملفات والزبناء، وما كيشوفش التقارير والربح وكلفة الشراء.</p></div>
+  <h2>فريق المحل</h2><div class="card">
+    <div id="team-list"><p class="mut">كنحمل الفريق…</p></div>
+    <label>كود دخول لعضو فريق جديد (انت المدير، بلا ما ترجع لصاحب التطبيق)</label>
+    <select id="tc-role"><option value="user">مستخدم</option><option value="manager">مدير</option></select>
+    <div style="height:10px"></div>
+    <button class="btn" onclick="makeTeamCode()">صايب كود الفريق</button>
+    <p class="mut">الكود صالح غير دقيقة وحدة، كيستعمل مرة وحدة، وكيدخل العضو غير لمحلك. صيفطو ليه وانت معاه على اتصال.</p>
+    <div id="team-code-box"></div></div>` : ""}`;
 }
 function saveSettings() {
   const code = $("#st-code").value.trim();
@@ -671,8 +773,9 @@ async function addUser() {
 // ---------- العرض ----------
 function render(keepFocus = false) {
   const app = $("#app");
-  if (!D && view !== "signup") { app.innerHTML = vLogin(); return; }
+  if (!D && view !== "signup" && view !== "jointeam") { app.innerHTML = vLogin(); return; }
   if (view === "signup") { app.innerHTML = vSignup(); return; }
+  if (view === "jointeam") { app.innerHTML = vJoinTeam(); return; }
   if (view === "login") { app.innerHTML = vLogin(); return; }
   let html = "";
   switch (view) {
@@ -690,7 +793,7 @@ function render(keepFocus = false) {
     case "product": html = vProductForm(D.products.find(p => p.id === param) || {}); break;
     case "reports": html = vReports(); break;
     case "backup": html = vBackup(); break;
-    case "settings": html = vSettings(); break;
+    case "settings": html = vSettings(); setTimeout(loadTeam, 0); break;
     case "more": html = vMore(); break;
     default: html = vHome();
   }
@@ -709,7 +812,7 @@ function render(keepFocus = false) {
   }
   if (S.demo) { doDemo(); return; }
   if (S.token) {
-    try { const j = await api("/data"); D = j.data; view = "home"; render(); return; }
+    try { const j = await api("/data"); D = j.data; S.isAppOwner = !!j.isAppOwner; localStorage.setItem("bo_owner", S.isAppOwner ? "1" : "0"); view = "home"; render(); return; }
     catch { S.token = ""; }
   }
   view = "login"; render();
