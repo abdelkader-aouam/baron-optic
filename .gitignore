@@ -1,0 +1,5 @@
+*.keystore
+.keystore-pass
+android-app/build/
+node_modules/
+.env*
