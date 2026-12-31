@@ -127,15 +127,15 @@ function doDemo() {
   try { D = JSON.parse(localStorage.getItem("bo_demo_data")) || seedDemo(); } catch { D = seedDemo(); }
   localStorage.setItem("bo_demo", "1"); save(); go("home");
 }
-function vSignup(msg = "") {
+function vSignup(msg = "", vals = {}) {
   return `<img class="logo" src="logo.png" alt="Baron Optic">
   <h1 class="center">محل جديد</h1>
-  <p class="center mut">خاصك كود التفعيل اللي عطاك صاحب التطبيق، كيستعمل مرة وحدة.</p>
+  <p class="center mut">خاصك كود التفعيل اللي عطاك صاحب التطبيق. الكود صالح غير دقيقة وحدة من ملي كيتصايب وكيستعمل مرة وحدة: عمر المعلومات هي اللولة، عاد طلب الكود ودخلو بسرعة.</p>
   ${msg ? `<div class="err">${esc(msg)}</div>` : ""}
   <div class="card">
-    <label>سمية المحل</label><input id="su-shop">
-    <label>سميتك</label><input id="su-name">
-    <label>سمية الدخول</label><input id="su-user" autocomplete="username">
+    <label>سمية المحل</label><input id="su-shop" value="${esc(vals.shop || "")}">
+    <label>سميتك</label><input id="su-name" value="${esc(vals.name || "")}">
+    <label>سمية الدخول</label><input id="su-user" autocomplete="username" value="${esc(vals.user || "")}">
     <label>كلمة السر (6 حروف على الأقل)</label><input id="su-pass" type="password" autocomplete="new-password">
     <label>كود التفعيل</label><input id="su-code" type="password" autocomplete="off">
     <div style="height:14px"></div>
@@ -145,17 +145,18 @@ function vSignup(msg = "") {
   </div>`;
 }
 async function doSignup() {
+  const vals = { shop: $("#su-shop").value, name: $("#su-name").value, user: $("#su-user").value };
   const code = $("#su-code").value.trim();
-  if (!code) { $("#app").innerHTML = vSignup("خاص كود التفعيل باش تصايب محل جديد"); return; }
+  if (!code) { $("#app").innerHTML = vSignup("خاص كود التفعيل باش تصايب محل جديد", vals); return; }
   try {
     const j = await api("/signup", { method: "POST", body: {
-      shopName: $("#su-shop").value, displayName: $("#su-name").value,
-      username: $("#su-user").value, password: $("#su-pass").value, activationCode: code } });
+      shopName: vals.shop, displayName: vals.name,
+      username: vals.user, password: $("#su-pass").value, activationCode: code } });
     S = { token: j.token, role: j.role, name: j.displayName, demo: false }; D = j.data;
     localStorage.setItem("bo_token", S.token); localStorage.setItem("bo_role", S.role);
     localStorage.setItem("bo_name", S.name); localStorage.removeItem("bo_demo");
     go("home");
-  } catch (e) { $("#app").innerHTML = vSignup(e.message); }
+  } catch (e) { $("#app").innerHTML = vSignup(e.message, vals); }
 }
 function doLogout() {
   if (!S.demo) api("/logout", { method: "POST" }).catch(() => {});
