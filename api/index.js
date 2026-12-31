@@ -18,6 +18,10 @@ const hashPass = (p, salt) => crypto.scryptSync(p, salt, 64).toString("hex");
 const hashCode = c => crypto.createHash("sha256").update("optic:" + c.trim().toUpperCase()).digest("hex");
 const token = (n = 32) => crypto.randomBytes(n).toString("hex");
 const uid = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
+// صاحب التطبيق: المدير العام (أول حساب)، ولا الحساب اللي سميتو في OWNER_USERNAME في env.
+// حتى مدير محل عادي ما عندوش هاد الصلاحية.
+const isAppOwner = a => !!a && (!!a.is_global_admin ||
+  (!!process.env.OWNER_USERNAME && String(a.username||"").toLowerCase() === String(process.env.OWNER_USERNAME).trim().toLowerCase()));
 
 function seedData() {
   const t = new Date().toISOString().slice(0, 10);
@@ -53,6 +57,8 @@ async function ensure(sql) {
   await sql`CREATE TABLE IF NOT EXISTS shop_data (shop_id INT PRIMARY KEY, data JSONB)`;
   await sql`CREATE TABLE IF NOT EXISTS activation_codes (id SERIAL PRIMARY KEY, code_hash TEXT UNIQUE, used_by INT, used_at TIMESTAMPTZ, expires_at TIMESTAMPTZ, created_at TIMESTAMPTZ DEFAULT now())`;
   await sql`ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS is_global_admin BOOLEAN DEFAULT FALSE`;
+  await sql`CREATE TABLE IF NOT EXISTS team_codes (id SERIAL PRIMARY KEY, shop_id INT, role TEXT, code_hash TEXT UNIQUE, used_by INT, used_at TIMESTAMPTZ, expires_at TIMESTAMPTZ, created_at TIMESTAMPTZ DEFAULT now())`;
 }
 const json = (res, code, obj) => { res.statusCode = code; res.setHeader("Content-Type", "application/json; charset=utf-8"); res.end(JSON.stringify(obj)); };
 async function body(req) {
@@ -96,8 +102,11 @@ module.exports = async (req, res) => {
     if (path === "/owner/codes" && req.method === "POST") {
       const given = Buffer.from(String(req.headers["x-owner-secret"] || ""));
       const secret = Buffer.from(String(process.env.OWNER_SECRET || ""));
-      if (!secret.length || given.length !== secret.length || !crypto.timingSafeEqual(given, secret))
-        return json(res, 403, { error: "ممنوع" });
+      const secretOk = secret.length && given.length === secret.length && crypto.timingSafeEqual(given, secret);
+      // ولا صاحب التطبيق داخل بحسابو: الزر في التطبيق كيستعمل الجلسة، بلا سر
+      const sessionOwner = secretOk ? null : await auth(sql, req);
+      if (!secretOk && !isAppOwner(sessionOwner))
+        return json(res, 403, { error: "ممنوع — غير صاحب التطبيق يقدر يصايب كود تفعيل" });
       const code = "BO-" + token(6).toUpperCase().match(/.{4}/g).join("-");
       // عملية وحدة ذرية: كتلغي أي كود قديم ما تستعملش، وكتصايب الجديد صالح 60 ثانية
       const rows = await sql`WITH cancelled AS (
@@ -126,15 +135,36 @@ module.exports = async (req, res) => {
       await sql`UPDATE activation_codes SET used_by=${shopId} WHERE id=${claimed[0].id}`;
       const salt = token(16);
       try {
-        const acc = await sql`INSERT INTO accounts (username, pass_hash, salt, display_name, role, shop_id)
-          VALUES (${username.trim().toLowerCase()}, ${hashPass(password, salt)}, ${salt}, ${displayName || username}, 'manager', ${shopId}) RETURNING id`;
+        const first = await sql`SELECT COUNT(*)::int AS n FROM accounts WHERE is_global_admin=TRUE`;
+        const acc = await sql`INSERT INTO accounts (username, pass_hash, salt, display_name, role, shop_id, is_global_admin)
+          VALUES (${username.trim().toLowerCase()}, ${hashPass(password, salt)}, ${salt}, ${displayName || username}, 'manager', ${shopId}, ${first[0].n === 0}) RETURNING id`;
         const data = seedData(); data.settings.shopName = shopName;
         await sql`INSERT INTO shop_data (shop_id, data) VALUES (${shopId}, ${JSON.stringify(data)}::jsonb)`;
         const tk = token(); await sql`INSERT INTO sessions (token, account_id) VALUES (${tk}, ${acc[0].id})`;
-        return json(res, 200, { token: tk, role: "manager", displayName: displayName || username, shopName, data });
+        return json(res, 200, { token: tk, role: "manager", isAppOwner: isAppOwner({ username: username.trim().toLowerCase(), is_global_admin: first[0].n === 0 }), displayName: displayName || username, shopName, data });
       } catch (e) { return json(res, 400, { error: "سمية الدخول مستعملة من قبل" }); }
     }
 
+    if (path === "/join-team" && req.method === "POST") {
+      // عضو فريق بكود من مدير محلو: كيدخل غير لمحل داك المدير، ما كيصايبش محل جديد
+      const { username, password, displayName, teamCode } = b;
+      if (!username || !password || password.length < 6 || !teamCode)
+        return json(res, 400, { error: "عمر المعلومات وكود الفريق، وكلمة السر 6 حروف على الأقل" });
+      const taken = await sql`SELECT id FROM accounts WHERE username=${username.trim().toLowerCase()}`;
+      if (taken.length) return json(res, 400, { error: "سمية الدخول مستعملة من قبل" });
+      const claimed = await sql`UPDATE team_codes SET used_at=now() WHERE code_hash=${hashCode(teamCode)} AND used_at IS NULL AND expires_at > now() RETURNING id, shop_id, role`;
+      if (!claimed.length) return json(res, 400, { error: "كود الفريق غلط، ولا تستعمل، ولا سالات الدقيقة ديالو. طلب كود جديد من مدير المحل" });
+      const salt = token(16);
+      const acc = await sql`INSERT INTO accounts (username, pass_hash, salt, display_name, role, shop_id)
+        VALUES (${username.trim().toLowerCase()}, ${hashPass(password, salt)}, ${salt}, ${displayName || username}, ${claimed[0].role || "user"}, ${claimed[0].shop_id}) RETURNING id`;
+      await sql`UPDATE team_codes SET used_by=${acc[0].id} WHERE id=${claimed[0].id}`;
+      const sd = await sql`SELECT data FROM shop_data WHERE shop_id=${claimed[0].shop_id}`;
+      const shop = await sql`SELECT name FROM shops WHERE id=${claimed[0].shop_id}`;
+      let data = sd[0] ? sd[0].data : seedData();
+      if ((claimed[0].role || "user") !== "manager") data = stripCosts(data);
+      const tk = token(); await sql`INSERT INTO sessions (token, account_id) VALUES (${tk}, ${acc[0].id})`;
+      return json(res, 200, { token: tk, role: claimed[0].role || "user", isAppOwner: false, displayName: displayName || username, shopName: shop[0]?.name || "", data });
+    }
     if (path === "/login" && req.method === "POST") {
       const rows = await sql`SELECT * FROM accounts WHERE username=${(b.username || "").trim().toLowerCase()}`;
       const a = rows[0];
@@ -144,7 +174,7 @@ module.exports = async (req, res) => {
       const shop = await sql`SELECT name FROM shops WHERE id=${a.shop_id}`;
       let data = sd[0] ? sd[0].data : seedData();
       if (a.role !== "manager") data = stripCosts(data);
-      return json(res, 200, { token: tk, role: a.role, displayName: a.display_name, shopName: shop[0]?.name || "", data });
+      return json(res, 200, { token: tk, role: a.role, isAppOwner: isAppOwner(a), displayName: a.display_name, shopName: shop[0]?.name || "", data });
     }
 
     if (path === "/track" && req.method === "GET") {
@@ -165,7 +195,7 @@ module.exports = async (req, res) => {
       const sd = await sql`SELECT data FROM shop_data WHERE shop_id=${me.shop_id}`;
       let data = sd[0] ? sd[0].data : seedData();
       if (me.role !== "manager") data = stripCosts(data);
-      return json(res, 200, { data });
+      return json(res, 200, { data, isAppOwner: isAppOwner(me) });
     }
     if (path === "/data" && req.method === "PUT") {
       let data = b.data; if (!data) return json(res, 400, { error: "ما كايناش بيانات" });
@@ -192,6 +222,27 @@ module.exports = async (req, res) => {
           VALUES (${(b.username || "").trim().toLowerCase()}, ${hashPass(b.password || "", salt)}, ${salt}, ${b.displayName || b.username}, 'user', ${me.shop_id})`;
         return json(res, 200, { ok: true });
       } catch { return json(res, 400, { error: "سمية الدخول مستعملة من قبل" }); }
+    }
+    if (path === "/team" && req.method === "GET") {
+      if (me.role !== "manager") return json(res, 403, { error: "غير مدير المحل" });
+      const team = await sql`SELECT id, username, display_name, role FROM accounts WHERE shop_id=${me.shop_id} ORDER BY id`;
+      return json(res, 200, { team });
+    }
+    if (path === "/team/code" && req.method === "POST") {
+      // مدير المحل يولد كود دخول لفريقو بوحدو: مربوط بمحلو، دقيقة، مرة وحدة، الجديد يلغي القديم
+      if (me.role !== "manager") return json(res, 403, { error: "غير مدير المحل يقدر يصايب كود للفريق" });
+      const role = b.role === "manager" ? "manager" : "user";
+      const code = "FT-" + token(6).toUpperCase().match(/.{4}/g).join("-");
+      await sql`WITH cancelled AS (DELETE FROM team_codes WHERE shop_id=${me.shop_id} AND used_at IS NULL RETURNING id)
+        INSERT INTO team_codes (shop_id, role, code_hash, expires_at) VALUES (${me.shop_id}, ${role}, ${hashCode(code)}, now() + interval '60 seconds')`;
+      return json(res, 200, { code, role, expiresInSeconds: 60 });
+    }
+    if (path === "/team/remove" && req.method === "POST") {
+      if (me.role !== "manager") return json(res, 403, { error: "غير مدير المحل" });
+      await sql`DELETE FROM sessions WHERE account_id IN (SELECT id FROM accounts WHERE id=${b.accountId} AND shop_id=${me.shop_id} AND id<>${me.id} AND COALESCE(is_global_admin,FALSE)=FALSE)`;
+      await sql`DELETE FROM accounts WHERE id=${b.accountId} AND shop_id=${me.shop_id} AND id<>${me.id} AND COALESCE(is_global_admin,FALSE)=FALSE`;
+      const team = await sql`SELECT id, username, display_name, role FROM accounts WHERE shop_id=${me.shop_id} ORDER BY id`;
+      return json(res, 200, { team });
     }
     if (path === "/logout" && req.method === "POST") {
       await sql`DELETE FROM sessions WHERE token=${(req.headers.authorization || "").replace("Bearer ", "")}`;
