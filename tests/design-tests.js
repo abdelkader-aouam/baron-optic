@@ -1,0 +1,23 @@
+// فحوص الديزاين 1.4 — كوبي صورة المالك، بلا ما نقيسو الوصفات/QR/الكود
+const fs = require("fs"), assert = require("assert");
+const app = fs.readFileSync(__dirname + "/../public/app.js", "utf8");
+const css = fs.readFileSync(__dirname + "/../public/style.css", "utf8");
+const ver = JSON.parse(fs.readFileSync(__dirname + "/../public/version.json", "utf8"));
+const pkg = JSON.parse(fs.readFileSync(__dirname + "/../package.json", "utf8"));
+let n = 0; const t = (name, fn) => { fn(); n++; console.log("ok -", name); };
+t("headline picture", () => assert(app.includes("شنو عندك") && app.includes("اليوم؟") && app.includes("كلشي واجد باش تبدا نهارك في المحل")));
+t("3 cards labels", () => ["طلبات واجدة","قياسات اليوم","نظارات فالطريق"].forEach(x => assert(app.includes(x), x)));
+t("services rows", () => ["الطلبات والقياسات","الزبناء والملفات","الستوك والماركات","الخدمات","شوف الكل"].forEach(x => assert(app.includes(x), x)));
+t("gold CTA", () => assert(app.includes("زيد طلب جديد") && app.includes("cta-gold")));
+t("bottom nav 5", () => ["الرئيسية","الطلبات","القياسات","الزبناء","المزيد"].forEach(x => assert(app.includes(x), x)));
+t("colours black violet gold", () => assert(css.includes("#07060d") && css.includes("--violet") && css.includes("--gold")));
+t("no emoji in app.js", () => assert(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(app)));
+t("fake only demo strip", () => assert(app.includes("عينة — بيانات مثال") && app.includes("S.demo ?")));
+t("demo numbers 7/12/5 seed", () => assert(app.includes("enrichDemo") && app.includes("i < 6")));
+t("prescription gate untouched text", () => assert(app.includes("ما كيحسب حتى قياس") || app.includes("validateRx")));
+t("activation 1 minute text kept", () => assert(app.includes("صالح غير دقيقة وحدة")));
+t("version 1.4", () => { assert.strictEqual(ver.versionName, "1.4"); assert.strictEqual(pkg.version, "1.4.0"); });
+t("versionCode unchanged (no new APK)", () => assert.strictEqual(ver.versionCode, 4));
+t("icons exist", () => ["icon-192.png","icon-512.png","logo.png"].forEach(f => assert(fs.existsSync(__dirname + "/../public/" + f), f)));
+t("no delivery card faked", () => assert(!app.includes("توصيل سريع")));
+console.log(n + "/" + n + " design tests passed");
