@@ -19,7 +19,7 @@ const uid = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex"
 function seedData() {
   const t = new Date().toISOString().slice(0, 10);
   return {
-    settings: { shopName: "محل مثال", phone: "", clientModeCode: "" },
+    settings: { shopName: "محل مثال", phone: "", clientModeCode: "", clientModeCodeSet: false },
     clients: [
       { id: "c1", name: "كريم العلمي (مثال)", phone: "0600000000", mutuelle: "CNSS", lastVisit: t, isDemo: true },
       { id: "c2", name: "سلمى بناني (مثال)", phone: "0600000001", mutuelle: "CNOPS", lastVisit: t, isDemo: true },
@@ -157,6 +157,13 @@ module.exports = async (req, res) => {
       }
       await sql`INSERT INTO shop_data (shop_id, data) VALUES (${me.shop_id}, ${JSON.stringify(data)}::jsonb)
                 ON CONFLICT (shop_id) DO UPDATE SET data=EXCLUDED.data`;
+      return json(res, 200, { ok: true });
+    }
+    if (path === "/verify-manager-password" && req.method === "POST") {
+      // خروج احتياطي من وضع الزبون: كلمة سر مدير نفس المحل فقط
+      const mgrs = await sql`SELECT * FROM accounts WHERE shop_id=${me.shop_id} AND role='manager'`;
+      const ok = mgrs.some(a => hashPass(b.password || "", a.salt) === a.pass_hash);
+      if (!ok) return json(res, 401, { error: "كلمة سر المدير غلاطة" });
       return json(res, 200, { ok: true });
     }
     if (path === "/users" && req.method === "POST") {
