@@ -1,6 +1,9 @@
 // Baron Optic — API مستقلة. البيانات في Neon (DATABASE_URL في env فقط).
 // كل محل بياناته معزولة: shop_data صف واحد لكل محل، والحساب مربوط بمحله.
-// تصايب محل جديد خاصو كود تفعيل كيولدو صاحب التطبيق (OWNER_SECRET في env) وكيستعمل مرة وحدة.
+// تصايب محل جديد خاصو كود تفعيل كيولدو صاحب التطبيق (OWNER_SECRET في env):
+// كود جديد مختلف كل مرة، صالح 60 ثانية فقط، كيستعمل مرة وحدة،
+// وملي يتصايب كود جديد أي كود قديم ما تستعملش كيتلغى نيشان.
+// وضع العينة ببيانات مثال محلي في التيليفون وما كيحتاجش كود.
 const crypto = require("crypto");
 let sqlClient = null;
 async function db() {
@@ -48,7 +51,8 @@ async function ensure(sql) {
   await sql`CREATE TABLE IF NOT EXISTS accounts (id SERIAL PRIMARY KEY, username TEXT UNIQUE, pass_hash TEXT, salt TEXT, display_name TEXT, role TEXT DEFAULT 'user', shop_id INT, created_at TIMESTAMPTZ DEFAULT now())`;
   await sql`CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, account_id INT, created_at TIMESTAMPTZ DEFAULT now())`;
   await sql`CREATE TABLE IF NOT EXISTS shop_data (shop_id INT PRIMARY KEY, data JSONB)`;
-  await sql`CREATE TABLE IF NOT EXISTS activation_codes (id SERIAL PRIMARY KEY, code_hash TEXT UNIQUE, used_by INT, used_at TIMESTAMPTZ, created_at TIMESTAMPTZ DEFAULT now())`;
+  await sql`CREATE TABLE IF NOT EXISTS activation_codes (id SERIAL PRIMARY KEY, code_hash TEXT UNIQUE, used_by INT, used_at TIMESTAMPTZ, expires_at TIMESTAMPTZ, created_at TIMESTAMPTZ DEFAULT now())`;
+  await sql`ALTER TABLE activation_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ`;
 }
 const json = (res, code, obj) => { res.statusCode = code; res.setHeader("Content-Type", "application/json; charset=utf-8"); res.end(JSON.stringify(obj)); };
 async function body(req) {
@@ -90,19 +94,33 @@ module.exports = async (req, res) => {
     const b = req.method === "POST" || req.method === "PUT" ? await body(req) : {};
 
     if (path === "/owner/codes" && req.method === "POST") {
-      if (!process.env.OWNER_SECRET || req.headers["x-owner-secret"] !== process.env.OWNER_SECRET)
+      const given = Buffer.from(String(req.headers["x-owner-secret"] || ""));
+      const secret = Buffer.from(String(process.env.OWNER_SECRET || ""));
+      if (!secret.length || given.length !== secret.length || !crypto.timingSafeEqual(given, secret))
         return json(res, 403, { error: "ممنوع" });
       const code = "BO-" + token(6).toUpperCase().match(/.{4}/g).join("-");
-      await sql`INSERT INTO activation_codes (code_hash) VALUES (${hashCode(code)})`;
-      return json(res, 200, { code }); // كيبان مرة وحدة لصاحب التطبيق، ما كيتخزنش واضح
+      // عملية وحدة ذرية: كتلغي أي كود قديم ما تستعملش، وكتصايب الجديد صالح 60 ثانية
+      const rows = await sql`WITH cancelled AS (
+          DELETE FROM activation_codes WHERE used_at IS NULL RETURNING id
+        )
+        INSERT INTO activation_codes (code_hash, expires_at)
+        VALUES (${hashCode(code)}, now() + interval '60 seconds')
+        RETURNING expires_at`;
+      // الكود كيبان مرة وحدة لصاحب التطبيق، وما كيتخزنش واضح (غير الهاش)
+      return json(res, 200, { code, expiresInSeconds: 60, expiresAt: rows[0]?.expires_at || null,
+        note: "هاد الكود صالح غير دقيقة وحدة (60 ثانية) وكيستعمل مرة وحدة. أي كود قديم ما تستعملش تلغى." });
     }
 
     if (path === "/signup" && req.method === "POST") {
       const { shopName, username, password, displayName, activationCode } = b;
       if (!shopName || !username || !password || password.length < 6) return json(res, 400, { error: "عمر المعلومات، وكلمة السر 6 حروف على الأقل" });
       if (!activationCode) return json(res, 400, { error: "خاص كود التفعيل باش تصايب محل جديد" });
-      const claimed = await sql`UPDATE activation_codes SET used_at=now() WHERE code_hash=${hashCode(activationCode)} AND used_at IS NULL RETURNING id`;
-      if (!claimed.length) return json(res, 400, { error: "كود التفعيل غلط ولا تستعمل من قبل" });
+      // كنأكدو سمية الدخول خاوية قبل ما نستهلكو الكود، باش ما يضيعش على غلطة
+      const taken = await sql`SELECT id FROM accounts WHERE username=${username.trim().toLowerCase()}`;
+      if (taken.length) return json(res, 400, { error: "سمية الدخول مستعملة من قبل" });
+      // المطالبة ذرية: الكود خاصو يكون ما تستعملش وما سالاتش الدقيقة ديالو
+      const claimed = await sql`UPDATE activation_codes SET used_at=now() WHERE code_hash=${hashCode(activationCode)} AND used_at IS NULL AND expires_at > now() RETURNING id`;
+      if (!claimed.length) return json(res, 400, { error: "كود التفعيل غلط، ولا تستعمل من قبل، ولا سالات الدقيقة ديالو. طلب كود جديد من صاحب التطبيق" });
       const shop = await sql`INSERT INTO shops (name) VALUES (${shopName}) RETURNING id`;
       const shopId = shop[0].id;
       await sql`UPDATE activation_codes SET used_by=${shopId} WHERE id=${claimed[0].id}`;
