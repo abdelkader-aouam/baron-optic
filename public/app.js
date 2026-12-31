@@ -1,0 +1,680 @@
+// Baron Optic — واجهة كاملة. الديزاين «نهار صافي».
+// البيانات: الخادم (كل محل معزول) إلا كان منشور، ولا وضع تجريبي محلي ببيانات مثال.
+const API_BASE = location.protocol.startsWith("http") ? "" : "https://baron-optic.vercel.app";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => (Math.round(+n || 0)).toLocaleString("fr-FR").replace(/,/g, " ") + " د.م.";
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const today = () => new Date().toISOString().slice(0, 10);
+const STATUS = { progress: ["قيد الإنجاز", "b-progress"], ready: ["جاهز", "b-ready"], delivered: ["مسلّم", "b-delivered"] };
+const ICONS = {
+  home: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 15.2c2.6.3 4.7 1.9 5.4 4.8"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  glasses: '<circle cx="6.5" cy="15" r="3.5"/><circle cx="17.5" cy="15" r="3.5"/><path d="M10 15c.6-1.4 3.4-1.4 4 0M3 15 2 8M21 15l1-7"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+};
+const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ""}</svg>`;
+
+let S = { // session
+  token: localStorage.getItem("bo_token") || "", role: localStorage.getItem("bo_role") || "",
+  name: localStorage.getItem("bo_name") || "", demo: localStorage.getItem("bo_demo") === "1",
+};
+let D = null; // shop data
+let view = "home", param = null, catFilter = "الكل", clientMode = false, searchQ = "";
+
+function seedDemo() {
+  const t = today();
+  const tok = () => Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, "0")).join("");
+  return {
+    settings: { shopName: "محل مثال", phone: "", clientModeCode: "0000" },
+    clients: [
+      { id: "c1", name: "كريم العلمي (مثال)", phone: "0600000000", mutuelle: "CNSS", lastVisit: t, isDemo: true },
+      { id: "c2", name: "سلمى بناني (مثال)", phone: "0600000001", mutuelle: "CNOPS", lastVisit: t, isDemo: true },
+      { id: "c3", name: "يوسف الرامي (مثال)", phone: "0600000002", mutuelle: "بلا تأمين", lastVisit: t, isDemo: true },
+    ],
+    products: [
+      { id: "p1", name: "كادر ذهبي رقيق (مثال)", cat: "كوادر", price: 690, cost: 300, qty: 5, alertAt: 2, image: "", isDemo: true },
+      { id: "p2", name: "كادر أسود كلاسيك (مثال)", cat: "كوادر", price: 450, cost: 200, qty: 0, alertAt: 2, image: "", isDemo: true },
+      { id: "p3", name: "زجاج مضاد للضوء الأزرق (مثال)", cat: "زجاج", price: 350, cost: 150, qty: 12, alertAt: 3, image: "", isDemo: true },
+      { id: "p4", name: "زجاج بروغريسيف (مثال)", cat: "زجاج", price: 1200, cost: 600, qty: 4, alertAt: 2, image: "", isDemo: true },
+      { id: "p5", name: "عدسات لاصقة شهرية (مثال)", cat: "عدسات لاصقة", price: 280, cost: 140, qty: 8, alertAt: 3, image: "", isDemo: true },
+    ],
+    dossiers: [
+      { id: "d1", number: "BO-2026-1001", clientId: "c1", doctor: "د. مثال", deliveryDate: t, vision: "بعيد وقريب",
+        rx: { OD: { far: { sph: "-12.75", cyl: "-2.25", axis: "180" }, mid: { sph: "", cyl: "", axis: "" }, near: { sph: "-10.75", cyl: "-2.25", axis: "180" } },
+              OG: { far: { sph: "-11.50", cyl: "-1.75", axis: "175" }, mid: { sph: "", cyl: "", axis: "" }, near: { sph: "-9.50", cyl: "-1.75", axis: "175" } },
+              addition: "+2.00", pdOD: "31", pdOG: "31", height: "18" },
+        items: [{ productId: "p1", name: "كادر ذهبي رقيق (مثال)", price: 690, cost: 300, qty: 1 },
+                { productId: "p3", name: "زجاج مضاد للضوء الأزرق (مثال)", price: 350, cost: 150, qty: 1 }],
+        total: 1040, paid: 500, status: "ready", trackToken: tok(), createdAt: t, isDemo: true },
+      { id: "d2", number: "BO-2026-1002", clientId: "c2", doctor: "د. مثال", deliveryDate: t, vision: "بعيد",
+        rx: { OD: { far: { sph: "-1.50", cyl: "", axis: "" }, mid: { sph: "", cyl: "", axis: "" }, near: { sph: "", cyl: "", axis: "" } },
+              OG: { far: { sph: "-1.75", cyl: "-0.25", axis: "90" }, mid: { sph: "", cyl: "", axis: "" }, near: { sph: "", cyl: "", axis: "" } },
+              addition: "", pdOD: "32", pdOG: "32", height: "" },
+        items: [{ productId: "p3", name: "زجاج مضاد للضوء الأزرق (مثال)", price: 350, cost: 150, qty: 1 }],
+        total: 350, paid: 350, status: "progress", trackToken: tok(), createdAt: t, isDemo: true },
+    ],
+    seq: 1003,
+  };
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(API_BASE + "/api" + path, {
+    method: opts.method || "GET",
+    headers: { "Content-Type": "application/json", ...(S.token ? { Authorization: "Bearer " + S.token } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "مشكل في الاتصال بالخادم");
+  return j;
+}
+let saveTimer = null;
+function save() {
+  if (S.demo) { localStorage.setItem("bo_demo_data", JSON.stringify(D)); return; }
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => api("/data", { method: "PUT", body: { data: D } }).catch(e => alert("ما تسجلش: " + e.message)), 400);
+}
+const clientOf = d => D.clients.find(c => c.id === d.clientId) || { name: "—", phone: "" };
+const dossierCost = d => (d.items || []).reduce((s, i) => s + (+i.cost || 0) * (+i.qty || 1), 0);
+const isMgr = () => S.role === "manager" || S.demo;
+function go(v, p = null) { view = v; param = p; render(); window.scrollTo(0, 0); }
+
+function tabs() {
+  if (clientMode) return "";
+  const t = [["home", "الرئيسية", "home"], ["dossiers", "الملفات", "folder"], ["clients", "الزبناء", "users"], ["more", "المزيد", "menu"]];
+  return `<nav class="tabs"><div class="inner">${t.map(([v, l, i]) =>
+    `<button class="${view === v ? "on" : ""}" onclick="go('${v}')">${icon(i)}${l}</button>`).join("")}</div></nav>`;
+}
+function topbar(title, sub = "") {
+  return `<div class="topbar"><button class="back" onclick="history.back();go('home')" aria-label="رجوع">›</button>
+    <div><h1 style="margin:0">${esc(title)}</h1>${sub ? `<div class="mut">${esc(sub)}</div>` : ""}</div></div>`;
+}
+
+// ---------- الدخول ----------
+function vLogin(msg = "") {
+  return `<img class="logo" src="logo.png" alt="Baron Optic">
+  <h1 class="center">Baron Optic</h1>
+  <p class="center mut">تطبيق النظاراتية — كل محل كيشوف غير معلوماتو</p>
+  ${msg ? `<div class="err">${esc(msg)}</div>` : ""}
+  <div class="card">
+    <label>سمية الدخول</label><input id="li-user" autocomplete="username">
+    <label>كلمة السر</label><input id="li-pass" type="password" autocomplete="current-password">
+    <div style="height:14px"></div>
+    <button class="btn" onclick="doLogin()">دخل</button>
+    <div style="height:10px"></div>
+    <button class="btn ghost" onclick="go('signup')">صايب حساب المدير (محل جديد)</button>
+    <div style="height:10px"></div>
+    <button class="btn gold" onclick="doDemo()">شوف عينة ببيانات مثال</button>
+    <p class="mut center">العينة غير للتجربة، البيانات ديالها مثال ومحلية في هاد التيليفون.</p>
+  </div>`;
+}
+async function doLogin() {
+  try {
+    const j = await api("/login", { method: "POST", body: { username: $("#li-user").value, password: $("#li-pass").value } });
+    S = { token: j.token, role: j.role, name: j.displayName, demo: false }; D = j.data;
+    localStorage.setItem("bo_token", S.token); localStorage.setItem("bo_role", S.role);
+    localStorage.setItem("bo_name", S.name); localStorage.removeItem("bo_demo");
+    go("home");
+  } catch (e) { $("#app").innerHTML = vLogin(e.message); }
+}
+function doDemo() {
+  S = { token: "", role: "manager", name: "المدير (مثال)", demo: true };
+  try { D = JSON.parse(localStorage.getItem("bo_demo_data")) || seedDemo(); } catch { D = seedDemo(); }
+  localStorage.setItem("bo_demo", "1"); save(); go("home");
+}
+function vSignup(msg = "") {
+  return `<img class="logo" src="logo.png" alt="Baron Optic">
+  <h1 class="center">محل جديد</h1>
+  <p class="center mut">خاصك كود التفعيل اللي عطاك صاحب التطبيق، كيستعمل مرة وحدة.</p>
+  ${msg ? `<div class="err">${esc(msg)}</div>` : ""}
+  <div class="card">
+    <label>سمية المحل</label><input id="su-shop">
+    <label>سميتك</label><input id="su-name">
+    <label>سمية الدخول</label><input id="su-user" autocomplete="username">
+    <label>كلمة السر (6 حروف على الأقل)</label><input id="su-pass" type="password" autocomplete="new-password">
+    <label>كود التفعيل</label><input id="su-code" type="password" autocomplete="off">
+    <div style="height:14px"></div>
+    <button class="btn" onclick="doSignup()">صايب المحل</button>
+    <div style="height:10px"></div>
+    <button class="btn ghost" onclick="go('login')">رجوع للدخول</button>
+  </div>`;
+}
+async function doSignup() {
+  const code = $("#su-code").value.trim();
+  if (!code) { $("#app").innerHTML = vSignup("خاص كود التفعيل باش تصايب محل جديد"); return; }
+  try {
+    const j = await api("/signup", { method: "POST", body: {
+      shopName: $("#su-shop").value, displayName: $("#su-name").value,
+      username: $("#su-user").value, password: $("#su-pass").value, activationCode: code } });
+    S = { token: j.token, role: j.role, name: j.displayName, demo: false }; D = j.data;
+    localStorage.setItem("bo_token", S.token); localStorage.setItem("bo_role", S.role);
+    localStorage.setItem("bo_name", S.name); localStorage.removeItem("bo_demo");
+    go("home");
+  } catch (e) { $("#app").innerHTML = vSignup(e.message); }
+}
+function doLogout() {
+  if (!S.demo) api("/logout", { method: "POST" }).catch(() => {});
+  S = { token: "", role: "", name: "", demo: false }; D = null; clientMode = false;
+  ["bo_token", "bo_role", "bo_name", "bo_demo"].forEach(k => localStorage.removeItem(k));
+  go("login");
+}
+
+// ---------- الرئيسية ----------
+function vHome() {
+  const t = today();
+  const todays = D.dossiers.filter(d => d.createdAt === t);
+  const sales = todays.reduce((s, d) => s + (+d.total || 0), 0);
+  const paid = todays.reduce((s, d) => s + (+d.paid || 0), 0);
+  const follow = D.dossiers.filter(d => d.status !== "delivered");
+  const low = D.products.filter(p => (+p.qty || 0) <= (+p.alertAt ?? 2));
+  return `<div class="hero">
+    <div class="brand">BARON OPTIC</div>
+    <div class="small" style="opacity:.85">مبيعات اليوم ${S.demo ? "(مثال)" : ""} — ${esc(D.settings.shopName || "")}</div>
+    <div class="big">${money(sales)}</div>
+    <div class="row"><span>مخلص <b>${money(paid)}</b></span><span>الباقي <b style="color:var(--gold)">${money(sales - paid)}</b></span></div>
+  </div>
+  <button class="btn dark" onclick="go('dossier-new')">＋ ملف جديد</button>
+  <div style="height:12px"></div>
+  <div class="grid3">
+    <button class="tile" onclick="go('catalog')">${icon("grid")}<br>الكاتالوغ</button>
+    <button class="tile" onclick="go('stock')">${icon("box")}<br>المخزون</button>
+    <button class="tile" onclick="go('reports')">${icon("chart")}<br>التقارير</button>
+  </div>
+  ${low.length ? `<div class="warn">تنبيه السطوك: ${low.map(p => esc(p.name) + " (الكمية: " + (+p.qty || 0) + ")").join("، ")}</div>` : ""}
+  <h2>طلبيات خاصها متابعة ${S.demo ? '<span class="mut small">مثال</span>' : ""}</h2>
+  <div class="card">${follow.length ? follow.map(d => `
+    <div class="list-item" onclick="go('dossier','${d.id}')">
+      <div><b>${esc(clientOf(d).name)}</b><div class="mut">${esc(d.number)} · الباقي ${money((+d.total || 0) - (+d.paid || 0))}</div></div>
+      <span class="badge ${STATUS[d.status][1]}">${STATUS[d.status][0]}</span>
+    </div>`).join("") : '<p class="mut">ما كاينة حتى طلبية مفتوحة.</p>'}</div>`;
+}
+
+// ---------- الملفات والزبناء ----------
+function vDossiers() {
+  const q = searchQ.trim();
+  const list = D.dossiers.filter(d => !q || clientOf(d).name.includes(q) || d.number.includes(q));
+  return `<h1>الملفات</h1>
+  <input placeholder="قلب بالسمية ولا رقم الملف" value="${esc(searchQ)}" oninput="searchQ=this.value;render(true)">
+  <div style="height:10px"></div><button class="btn dark" onclick="go('dossier-new')">＋ ملف جديد</button>
+  <div class="card">${list.length ? list.map(d => `
+    <div class="list-item" onclick="go('dossier','${d.id}')">
+      <div><b>${esc(clientOf(d).name)}</b><div class="mut">${esc(d.number)} · ${money(d.total)} · الباقي ${money((+d.total || 0) - (+d.paid || 0))}</div></div>
+      <span class="badge ${STATUS[d.status][1]}">${STATUS[d.status][0]}</span>
+    </div>`).join("") : '<p class="mut">ما كاين حتى ملف.</p>'}</div>`;
+}
+function vClients() {
+  const q = searchQ.trim();
+  const list = D.clients.filter(c => !q || c.name.includes(q) || (c.phone || "").includes(q));
+  return `<h1>الزبناء</h1>
+  <input placeholder="قلب بالسمية ولا التيليفون" value="${esc(searchQ)}" oninput="searchQ=this.value;render(true)">
+  <div style="height:10px"></div><button class="btn dark" onclick="go('client-new')">＋ كليان جديد</button>
+  <div class="card">${list.length ? list.map(c => `
+    <div class="list-item" onclick="go('client','${c.id}')">
+      <div><b>${esc(c.name)}</b><div class="mut">${esc(c.phone)} · ${esc(c.mutuelle || "")} · آخر زيارة ${esc(c.lastVisit || "")}</div></div>
+      <span class="mut">${D.dossiers.filter(d => d.clientId === c.id).length} ملف</span>
+    </div>`).join("") : '<p class="mut">ما كاين حتى كليان.</p>'}</div>`;
+}
+function vClientForm(c = {}) {
+  return `${topbar(c.id ? "الكليان" : "كليان جديد")}
+  <div class="card">
+    <label>السمية</label><input id="cl-name" value="${esc(c.name || "")}">
+    <label>التيليفون</label><input id="cl-phone" inputmode="tel" value="${esc(c.phone || "")}">
+    <label>التأمين (mutuelle)</label><input id="cl-mut" value="${esc(c.mutuelle || "")}" placeholder="مثلا CNSS">
+    <label>آخر زيارة</label><input id="cl-last" type="date" value="${esc(c.lastVisit || today())}">
+    <div style="height:14px"></div>
+    <button class="btn" onclick="saveClient('${c.id || ""}')">سجل</button>
+  </div>
+  ${c.id ? `<h2>ملفاتو</h2><div class="card">${D.dossiers.filter(d => d.clientId === c.id).map(d => `
+    <div class="list-item" onclick="go('dossier','${d.id}')"><div><b>${esc(d.number)}</b>
+    <div class="mut">${money(d.total)} · الباقي ${money((+d.total || 0) - (+d.paid || 0))}</div></div>
+    <span class="badge ${STATUS[d.status][1]}">${STATUS[d.status][0]}</span></div>`).join("") || '<p class="mut">ما عندو حتى ملف.</p>'}</div>` : ""}`;
+}
+function saveClient(id) {
+  const name = $("#cl-name").value.trim();
+  if (!name) return alert("خاص السمية");
+  const data = { name, phone: $("#cl-phone").value.trim(), mutuelle: $("#cl-mut").value.trim(), lastVisit: $("#cl-last").value };
+  if (id) Object.assign(D.clients.find(c => c.id === id), data);
+  else D.clients.push({ id: uid(), ...data });
+  save(); go("clients");
+}
+
+// ---------- الملف والوصفة ----------
+const RX_ROWS = [["far", "بعيد"], ["mid", "متوسط"], ["near", "قريب"]];
+function rxTable(eye, label, cls, rx) {
+  return `<div class="rx"><div class="rx-head ${cls}"><span>${label}</span><span class="lat">${eye}</span></div>
+  <table><tr><th></th><th>Sphère الكرة</th><th>Cylindre الأسطوانة</th><th>Axe المحور</th></tr>
+  ${RX_ROWS.map(([r, l]) => `<tr><td class="rowlab">${l}</td>
+    ${["sph", "cyl", "axis"].map(f => `<td><input id="rx-${eye}-${r}-${f}" inputmode="decimal"
+      placeholder="${f === "axis" ? "0–180" : "مثلا -2.50"}" value="${esc(rx?.[eye]?.[r]?.[f] ?? "")}"></td>`).join("")}
+  </tr>`).join("")}</table></div>`;
+}
+function vDossierForm(d = null) {
+  const isNew = !d;
+  d = d || { clientId: D.clients[0]?.id || "", doctor: "", deliveryDate: today(), vision: "بعيد وقريب",
+             rx: { OD: {}, OG: {}, addition: "", pdOD: "", pdOG: "", height: "" }, items: [], paid: 0, status: "progress" };
+  const total = (d.items || []).reduce((s, i) => s + (+i.price || 0) * (+i.qty || 1), 0);
+  return `${topbar(isNew ? "ملف جديد" : "الملف " + d.number, isNew ? "" : clientOf(d).name)}
+  <div id="dz-msg"></div>
+  <div class="card">
+    <label>الكليان</label>
+    <select id="dz-client">${D.clients.map(c => `<option value="${c.id}" ${c.id === d.clientId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+    ${D.clients.length ? "" : '<p class="warn">ما كاين حتى كليان، زيد كليان اللول من «الزبناء».</p>'}
+    <div class="frow">
+      <div><label>طبيب العيون</label><input id="dz-doctor" value="${esc(d.doctor || "")}"></div>
+      <div><label>تاريخ التسليم</label><input id="dz-delivery" type="date" value="${esc(d.deliveryDate || today())}"></div>
+    </div>
+    <label>الرؤية</label>
+    <select id="dz-vision">${["بعيد", "قريب", "بعيد وقريب", "متوسط"].map(v => `<option ${v === d.vision ? "selected" : ""}>${v}</option>`).join("")}</select>
+    <label>الحالة</label>
+    <select id="dz-status">${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${k === d.status ? "selected" : ""}>${l}</option>`).join("")}</select>
+  </div>
+  <h2>قياسات العينين (الوصفة)</h2>
+  <p class="mut">التطبيق ما كيحسب ما كيبدل حتى قياس بوحدو. عمر كل خانة كيفما في الوصفة.</p>
+  ${rxTable("OD", "العين اليمنى", "od", d.rx)}
+  ${rxTable("OG", "العين اليسرى", "og", d.rx)}
+  <div class="card"><div class="frow">
+    <div><label>الإضافة Addition</label><input id="rx-add" inputmode="decimal" placeholder="مثلا +2.00" value="${esc(d.rx?.addition ?? "")}"></div>
+    <div><label>الارتفاع Hauteur</label><input id="rx-height" inputmode="decimal" placeholder="مثلا 18" value="${esc(d.rx?.height ?? "")}"></div>
+    <div><label>المسافة بين الحدقتين — اليمنى PD OD</label><input id="rx-pdod" inputmode="decimal" placeholder="مثلا 31" value="${esc(d.rx?.pdOD ?? "")}"></div>
+    <div><label>المسافة بين الحدقتين — اليسرى PD OG</label><input id="rx-pdog" inputmode="decimal" placeholder="مثلا 31" value="${esc(d.rx?.pdOG ?? "")}"></div>
+  </div></div>
+  <h2>المنتجات</h2>
+  <div class="card">
+    <div id="dz-items">${(d.items || []).map((i, ix) => itemRow(i, ix)).join("") || '<p class="mut">ما تزاد حتى منتج.</p>'}</div>
+    <label>زيد منتج</label>
+    <select id="dz-addprod">${D.products.map(p => `<option value="${p.id}">${esc(p.name)} — ${money(p.price)} (الكمية: ${+p.qty || 0})</option>`).join("")}</select>
+    <div style="height:10px"></div>
+    <button class="btn ghost" onclick="addItem('${d.id || ""}')">＋ زيد هاد المنتج</button>
+  </div>
+  <div class="card">
+    <div class="kv"><span>المجموع</span><b id="dz-total">${money(total)}</b></div>
+    <label>التسبيق / المخلص</label><input id="dz-paid" inputmode="decimal" value="${+d.paid || 0}" oninput="updRemain()">
+    <div class="kv"><span>الباقي</span><b id="dz-remain">${money(total - (+d.paid || 0))}</b></div>
+  </div>
+  <button class="btn" onclick="saveDossier('${d.id || ""}')">سجل الملف</button>
+  ${isNew ? "" : `<div style="height:10px"></div>
+    <button class="btn gold" onclick="go('receipt','${d.id}')">التوصيل + QR</button>
+    <div style="height:10px"></div>
+    <a class="btn ghost" target="_blank" href="${waLink(d)}">واتساب: النظارات واجدين</a>`}`;
+}
+function itemRow(i, ix) {
+  return `<div class="kv"><span>${esc(i.name)} × ${+i.qty || 1}</span><b>${money((+i.price || 0) * (+i.qty || 1))}</b>
+    <button class="chip" onclick="delItem(${ix})">حيد</button></div>`;
+}
+let draftItems = null;
+function curItems(id) {
+  if (draftItems) return draftItems;
+  const d = D.dossiers.find(x => x.id === id);
+  draftItems = d ? JSON.parse(JSON.stringify(d.items || [])) : [];
+  return draftItems;
+}
+function refreshItems() {
+  $("#dz-items").innerHTML = draftItems.map((i, ix) => itemRow(i, ix)).join("") || '<p class="mut">ما تزاد حتى منتج.</p>';
+  const total = draftItems.reduce((s, i) => s + (+i.price || 0) * (+i.qty || 1), 0);
+  $("#dz-total").textContent = money(total); updRemain();
+}
+function updRemain() {
+  const total = (draftItems || []).reduce((s, i) => s + (+i.price || 0) * (+i.qty || 1), 0);
+  const el = $("#dz-remain"); if (el) el.textContent = money(total - (+($("#dz-paid")?.value) || 0));
+}
+function addItem(id) {
+  const p = D.products.find(x => x.id === $("#dz-addprod").value);
+  if (!p) return;
+  curItems(id);
+  const ex = draftItems.find(i => i.productId === p.id);
+  if (ex) ex.qty = (+ex.qty || 1) + 1;
+  else draftItems.push({ productId: p.id, name: p.name, price: +p.price || 0, cost: +p.cost || 0, qty: 1 });
+  refreshItems();
+}
+function delItem(ix) { draftItems.splice(ix, 1); refreshItems(); }
+function waLink(d) {
+  const c = clientOf(d);
+  const phone = (c.phone || "").replace(/\D/g, "").replace(/^0/, "212");
+  const msg = `السلام ${c.name}، النظارات ديالك واجدين في ${D.settings.shopName || "المحل"}. مرحبا بيك تجي تاخدهم.`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+}
+function readRx() {
+  const rx = { OD: {}, OG: {}, addition: $("#rx-add").value.trim(), height: $("#rx-height").value.trim(),
+               pdOD: $("#rx-pdod").value.trim(), pdOG: $("#rx-pdog").value.trim() };
+  for (const eye of ["OD", "OG"]) for (const [r] of RX_ROWS) {
+    rx[eye][r] = { sph: $(`#rx-${eye}-${r}-sph`).value.trim(), cyl: $(`#rx-${eye}-${r}-cyl`).value.trim(),
+                   axis: $(`#rx-${eye}-${r}-axis`).value.trim() };
+  }
+  return rx;
+}
+function validateRx(rx) {
+  const errors = [], warnings = [];
+  const num = v => v === "" ? null : Number(String(v).replace(",", "."));
+  for (const eye of ["OD", "OG"]) for (const [r, l] of RX_ROWS) {
+    const c = rx[eye][r];
+    for (const f of ["sph", "cyl"]) {
+      const v = num(c[f]);
+      if (c[f] !== "" && (v === null || isNaN(v))) errors.push(`${eye} ${l}: الرقم «${c[f]}» ما مفهومش`);
+      else if (v !== null && Math.abs(v * 4 - Math.round(v * 4)) > 0.001)
+        warnings.push(`${eye} ${l}: ${f === "sph" ? "الكرة" : "الأسطوانة"} ${c[f]} ماشي بخطوات 0.25، تأكد من الوصفة`);
+      else if (v !== null && Math.abs(v) > 20) warnings.push(`${eye} ${l}: الرقم ${c[f]} غريب وكبير، تأكد`);
+    }
+    if (c.cyl !== "" && num(c.cyl) !== 0 && c.axis === "")
+      errors.push(`${eye} ${l}: الأسطوانة معمرة والمحور خاوي — المحور إجباري`);
+    if (c.axis !== "") {
+      const a = num(c.axis);
+      if (a === null || isNaN(a) || a < 0 || a > 180) errors.push(`${eye} ${l}: المحور خاصو يكون بين 0 و180`);
+    }
+  }
+  return { errors, warnings };
+}
+function saveDossier(id) {
+  const rx = readRx();
+  const { errors, warnings } = validateRx(rx);
+  const msg = $("#dz-msg");
+  if (errors.length) { msg.innerHTML = `<div class="err">${errors.map(esc).join("<br>")}</div>`; window.scrollTo(0, 0); return; }
+  if (warnings.length && !confirm("تنبيه:\n" + warnings.join("\n") + "\n\nنسجل كيفما هو بلا ما نبدل حتى قياس؟")) {
+    msg.innerHTML = `<div class="warn">${warnings.map(esc).join("<br>")}</div>`; window.scrollTo(0, 0); return;
+  }
+  curItems(id);
+  const total = draftItems.reduce((s, i) => s + (+i.price || 0) * (+i.qty || 1), 0);
+  const data = { clientId: $("#dz-client").value, doctor: $("#dz-doctor").value.trim(),
+    deliveryDate: $("#dz-delivery").value, vision: $("#dz-vision").value, status: $("#dz-status").value,
+    rx, items: draftItems, total, paid: +$("#dz-paid").value || 0 };
+  if (!data.clientId) return alert("زيد كليان اللول");
+  let d;
+  if (id) { d = D.dossiers.find(x => x.id === id); Object.assign(d, data); }
+  else {
+    const tok = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, "0")).join("");
+    d = { id: uid(), number: "BO-" + new Date().getFullYear() + "-" + (D.seq++), trackToken: tok, createdAt: today(), ...data };
+    D.dossiers.unshift(d);
+    d.items.forEach(i => { const p = D.products.find(x => x.id === i.productId); if (p) p.qty = Math.max(0, (+p.qty || 0) - (+i.qty || 1)); });
+  }
+  const c = clientOf(d); if (c.id) c.lastVisit = today();
+  draftItems = null; save(); go("dossier", d.id);
+}
+
+// ---------- الكاتالوغ والمخزون ----------
+function vCatalog() {
+  const cats = ["الكل", ...new Set(D.products.map(p => p.cat))];
+  const list = D.products.filter(p => catFilter === "الكل" || p.cat === catFilter);
+  return `${clientMode ? `<div class="hero"><div class="brand">BARON OPTIC</div><h1 style="color:#fff;margin:4px 0">وضع الزبون — Mode client</h1>
+      <div class="small">${esc(D.settings.shopName || "")}</div></div>` : topbar("الكاتالوغ")}
+  <div class="chips">${cats.map(c => `<button class="chip ${c === catFilter ? "on" : ""}" onclick="catFilter='${esc(c)}';render()">${esc(c)}</button>`).join("")}</div>
+  <div class="prod-grid">${list.map(p => `<div class="prod">
+    ${p.image ? `<img src="${p.image}" alt="">` : `<div class="ph">${icon("glasses")}</div>`}
+    <b>${esc(p.name)}</b><div class="mut">${esc(p.cat)}</div>
+    <div class="price">${money(p.price)}</div>
+    ${(+p.qty || 0) <= 0 ? '<span class="badge b-low">سالي مؤقتا</span>' : `<span class="mut small">الكمية: ${+p.qty || 0}</span>`}
+    ${clientMode ? "" : `<div style="height:8px"></div><button class="btn ghost sm" onclick="go('product','${p.id}')">بدل</button>`}
+  </div>`).join("")}</div>
+  ${clientMode ? `<div style="height:16px"></div><button class="btn ghost" onclick="exitClientMode()">خروج من وضع الزبون</button>`
+    : `<div style="height:14px"></div><button class="btn dark" onclick="go('product-new')">＋ منتج جديد</button>
+       <div style="height:10px"></div><button class="btn gold" onclick="enterClientMode()">وضع الزبون (يخبي المنيو)</button>`}`;
+}
+function enterClientMode() { clientMode = true; go("catalog"); }
+function exitClientMode() {
+  const code = prompt("دخل كود الخروج من وضع الزبون");
+  if (code === null) return;
+  if (code === (D.settings.clientModeCode || "0000")) { clientMode = false; go("home"); }
+  else alert("الكود غلط");
+}
+function vProductForm(p = {}) {
+  return `${topbar(p.id ? "المنتج" : "منتج جديد")}
+  <div class="card">
+    ${p.image ? `<img src="${p.image}" style="width:100%;height:170px;object-fit:cover;border-radius:16px">` : ""}
+    <label>تصويرة المنتج</label><input id="pr-img" type="file" accept="image/*">
+    <label>السمية</label><input id="pr-name" value="${esc(p.name || "")}">
+    <label>النوع</label><select id="pr-cat">${["كوادر", "زجاج", "عدسات لاصقة", "أخرى"].map(c => `<option ${c === p.cat ? "selected" : ""}>${c}</option>`).join("")}</select>
+    <div class="frow">
+      <div><label>الثمن للزبون</label><input id="pr-price" inputmode="decimal" value="${+p.price || 0}"></div>
+      ${isMgr() ? `<div><label>كلفة الشراء</label><input id="pr-cost" inputmode="decimal" value="${+p.cost || 0}"></div>` : ""}
+      <div><label>الكمية في السطوك</label><input id="pr-qty" inputmode="numeric" value="${+p.qty || 0}"></div>
+      <div><label>تنبيه ملي توصل ل</label><input id="pr-alert" inputmode="numeric" value="${p.alertAt ?? 2}"></div>
+    </div>
+    <div style="height:14px"></div>
+    <button class="btn" onclick="saveProduct('${p.id || ""}')">سجل</button>
+  </div>`;
+}
+function saveProduct(id) {
+  const name = $("#pr-name").value.trim();
+  if (!name) return alert("خاص السمية");
+  const apply = image => {
+    const data = { name, cat: $("#pr-cat").value, price: +$("#pr-price").value || 0,
+      qty: +$("#pr-qty").value || 0, alertAt: +$("#pr-alert").value || 0 };
+    if (isMgr()) data.cost = +$("#pr-cost").value || 0;
+    if (image !== undefined) data.image = image;
+    if (id) Object.assign(D.products.find(p => p.id === id), data);
+    else D.products.push({ id: uid(), image: "", cost: 0, ...data });
+    save(); go("catalog");
+  };
+  const f = $("#pr-img").files[0];
+  if (!f) return apply(undefined);
+  const img = new Image();
+  img.onload = () => {
+    const cv = document.createElement("canvas");
+    const s = Math.min(1, 640 / Math.max(img.width, img.height));
+    cv.width = img.width * s; cv.height = img.height * s;
+    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+    apply(cv.toDataURL("image/jpeg", 0.82));
+  };
+  img.src = URL.createObjectURL(f);
+}
+function vStock() {
+  return `${topbar("المخزون")}
+  <div class="card">${D.products.map(p => `
+    <div class="list-item" onclick="go('product','${p.id}')">
+      <div><b>${esc(p.name)}</b><div class="mut">${esc(p.cat)} · ${money(p.price)}</div></div>
+      <div class="center"><b>الكمية: ${+p.qty || 0}</b>
+      ${(+p.qty || 0) <= (+p.alertAt ?? 2) ? '<br><span class="badge b-low">قرب يسالي</span>' : ""}</div>
+    </div>`).join("") || '<p class="mut">ما كاين حتى منتج.</p>'}</div>
+  <button class="btn dark" onclick="go('product-new')">＋ منتج جديد</button>`;
+}
+
+// ---------- التقارير ----------
+function vReports() {
+  if (!isMgr()) return `${topbar("التقارير")}<div class="warn">التقارير والربح كيشوفهم غير المدير.</div>`;
+  const sales = D.dossiers.reduce((s, d) => s + (+d.total || 0), 0);
+  const paid = D.dossiers.reduce((s, d) => s + (+d.paid || 0), 0);
+  const profit = D.dossiers.reduce((s, d) => s + (+d.total || 0) - dossierCost(d), 0);
+  const profitReceived = D.dossiers.reduce((s, d) => {
+    const total = +d.total || 0, p = Math.min(+d.paid || 0, total);
+    return s + (total > 0 ? p - dossierCost(d) * (p / total) : 0);
+  }, 0);
+  const byMonth = {};
+  D.dossiers.forEach(d => {
+    const m = (d.createdAt || "").slice(0, 7) || "—";
+    byMonth[m] = byMonth[m] || { sales: 0, paid: 0, profit: 0 };
+    byMonth[m].sales += +d.total || 0; byMonth[m].paid += +d.paid || 0;
+    byMonth[m].profit += (+d.total || 0) - dossierCost(d);
+  });
+  return `${topbar("التقارير")}
+  <div class="stat-grid">
+    <div class="stat"><div class="mut">المبيعات</div><div class="v">${money(sales)}</div></div>
+    <div class="stat"><div class="mut">المخلص</div><div class="v">${money(paid)}</div></div>
+    <div class="stat"><div class="mut">الباقي عند الناس</div><div class="v">${money(sales - paid)}</div></div>
+    <div class="stat"><div class="mut">الربح</div><div class="v">${money(profit)}</div></div>
+    <div class="stat"><div class="mut">الربح المقبوض</div><div class="v">${money(profitReceived)}</div></div>
+  </div>
+  <p class="mut">الربح = المبيعات ناقص كلفة الشراء (الكادر والزجاج). الربح المقبوض = اللي تخلص فعلا ناقص حصة الكلفة ديال داك الجزء المخلص.</p>
+  <h2>المبيعات والربح بالشهر</h2>
+  <div class="card">${Object.entries(byMonth).sort().reverse().map(([m, v]) => `
+    <div class="kv"><span><b>${esc(m)}</b><br><span class="mut">المبيعات ${money(v.sales)} · المخلص ${money(v.paid)}</span></span>
+    <b>الربح ${money(v.profit)}</b></div>`).join("") || '<p class="mut">ما كاين حتى ملف.</p>'}</div>`;
+}
+
+// ---------- التوصيل وQR ----------
+function trackUrl(d) {
+  const base = location.protocol.startsWith("http") ? location.origin + location.pathname : "https://baron-optic.vercel.app/";
+  return base + "#track=" + d.trackToken;
+}
+function qrSvg(text) {
+  try {
+    const qr = qrcode(0, "M"); qr.addData(text); qr.make();
+    return qr.createSvgTag({ cellSize: 6, margin: 12, scalable: true });
+  } catch { return '<p class="mut">ما قدرناش نصايبو QR</p>'; }
+}
+function vReceipt(d) {
+  const c = clientOf(d);
+  return `${topbar("التوصيل", d.number)}
+  <div class="card">
+    <div class="center"><b style="font-size:20px">${esc(D.settings.shopName || "Baron Optic")}</b>
+    <div class="mut">Baron Optic · توصيل ${esc(d.number)}</div></div>
+    <div class="kv"><span>الكليان</span><b>${esc(c.name)}</b></div>
+    <div class="kv"><span>تاريخ التسليم</span><b>${esc(d.deliveryDate || "")}</b></div>
+    ${(d.items || []).map(i => `<div class="kv"><span>${esc(i.name)} × ${+i.qty || 1}</span><b>${money((+i.price || 0) * (+i.qty || 1))}</b></div>`).join("")}
+    <div class="kv"><span>المجموع</span><b>${money(d.total)}</b></div>
+    <div class="kv"><span>التسبيق</span><b>${money(d.paid)}</b></div>
+    <div class="kv"><span>الباقي</span><b>${money((+d.total || 0) - (+d.paid || 0))}</b></div>
+  </div>
+  <div class="qrbox">${qrSvg(trackUrl(d))}
+    <p class="mut">سكان هاد QR بالكاميرا باش تشوف حالة الطلبية ديالك.</p></div>
+  <div style="height:12px" class="noprint"></div>
+  <button class="btn noprint" onclick="window.print()">اطبع التوصيل</button>
+  <div style="height:10px" class="noprint"></div>
+  <a class="btn gold noprint" target="_blank" href="${waLink(d)}">واتساب: النظارات واجدين</a>`;
+}
+async function vTrack(tokenStr) {
+  let found = null;
+  if (S.demo && D) {
+    const d = D.dossiers.find(x => x.trackToken === tokenStr);
+    if (d) found = { status: d.status, deliveryDate: d.deliveryDate, shopName: D.settings.shopName };
+  } else {
+    try {
+      const j = await api("/track?t=" + encodeURIComponent(tokenStr));
+      if (j.found) found = j;
+    } catch {}
+    if (!found) { // تجربة محلية بنفس التيليفون
+      try {
+        const demo = JSON.parse(localStorage.getItem("bo_demo_data") || "null");
+        const d = demo?.dossiers?.find(x => x.trackToken === tokenStr);
+        if (d) found = { status: d.status, deliveryDate: d.deliveryDate, shopName: demo.settings?.shopName };
+      } catch {}
+    }
+  }
+  $("#app").innerHTML = `<img class="logo" src="logo.png" alt="Baron Optic">
+    <h1 class="center">Baron Optic</h1>
+    ${found ? `<div class="card center"><div class="mut">${esc(found.shopName || "")}</div>
+      <h2>حالة الطلبية</h2>
+      <span class="badge ${STATUS[found.status]?.[1] || ""}" style="font-size:18px;padding:8px 22px">${STATUS[found.status]?.[0] || esc(found.status)}</span>
+      ${found.deliveryDate ? `<p class="mut">تاريخ التسليم: ${esc(found.deliveryDate)}</p>` : ""}</div>`
+    : `<div class="card center"><p>ما لقينا حتى طلبية بهاد الرابط.</p>
+       <p class="mut">تأكد بلي سكانيتي QR ديال التوصيل ديالك.</p></div>`}`;
+}
+
+// ---------- المزيد / النسخ الاحتياطي ----------
+function vMore() {
+  return `<h1>المزيد</h1>
+  <div class="card">
+    <div class="list-item" onclick="go('catalog')"><span>الكاتالوغ</span><span>›</span></div>
+    <div class="list-item" onclick="go('stock')"><span>المخزون</span><span>›</span></div>
+    <div class="list-item" onclick="go('reports')"><span>التقارير</span><span>›</span></div>
+    <div class="list-item" onclick="go('backup')"><span>النسخ الاحتياطي</span><span>›</span></div>
+    <div class="list-item" onclick="go('settings')"><span>إعدادات المحل</span><span>›</span></div>
+  </div>
+  <div class="card"><div class="kv"><span>داخل بسمية</span><b>${esc(S.name)} (${S.demo ? "عينة مثال" : S.role === "manager" ? "المدير" : "المستخدم"})</b></div>
+  <div style="height:10px"></div><button class="btn ghost" onclick="doLogout()">خروج</button></div>`;
+}
+function vBackup() {
+  return `${topbar("النسخ الاحتياطي")}
+  <div class="card">
+    <p>صدّر نسخة من بيانات المحل كل نهار وخليها عندك في التيليفون ولا Drive. الاسترجاع كيبدل البيانات الحالية باللي في الملف.</p>
+    <button class="btn" onclick="exportBackup()">صدّر النسخة الاحتياطية</button>
+    <label>استرجاع من ملف</label><input id="bk-file" type="file" accept=".json,application/json">
+    <div style="height:10px"></div>
+    <button class="btn ghost" onclick="importBackup()">استرجع من الملف</button>
+    <p class="mut">النسخ الاحتياطي هنا يدوي بالتصدير والاسترجاع. النسخ الأوتوماتيكي اليومي في الخادم كيجي مع النشر التجاري.</p>
+  </div>`;
+}
+function exportBackup() {
+  const blob = new Blob([JSON.stringify({ app: "baron-optic", exportedAt: new Date().toISOString(), data: D }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "baron-optic-backup-" + today() + ".json";
+  a.click();
+}
+function importBackup() {
+  const f = $("#bk-file").files[0];
+  if (!f) return alert("اختار ملف النسخة الاحتياطية");
+  if (!confirm("الاسترجاع غادي يبدل البيانات الحالية. متأكد؟")) return;
+  f.text().then(t => {
+    const j = JSON.parse(t);
+    if (!j.data || !Array.isArray(j.data.dossiers)) throw new Error("bad");
+    D = j.data; save(); alert("ترجعات النسخة الاحتياطية"); go("home");
+  }).catch(() => alert("هاد الملف ما صالحش"));
+}
+function vSettings() {
+  return `${topbar("إعدادات المحل")}
+  <div class="card">
+    <label>سمية المحل</label><input id="st-shop" value="${esc(D.settings.shopName || "")}">
+    <label>تيليفون المحل</label><input id="st-phone" value="${esc(D.settings.phone || "")}">
+    <label>كود الخروج من وضع الزبون</label><input id="st-code" value="${esc(D.settings.clientModeCode || "0000")}">
+    <div style="height:14px"></div>
+    <button class="btn" onclick="saveSettings()">سجل</button>
+  </div>
+  ${isMgr() && !S.demo ? `<h2>زيد مستخدم للمحل</h2><div class="card">
+    <label>سمية المستخدم</label><input id="us-name">
+    <label>سمية الدخول</label><input id="us-user">
+    <label>كلمة السر</label><input id="us-pass" type="password">
+    <div style="height:12px"></div><button class="btn ghost" onclick="addUser()">زيد المستخدم</button>
+    <p class="mut">المستخدم كيخدم على الملفات والزبناء، وما كيشوفش التقارير والربح وكلفة الشراء.</p></div>` : ""}`;
+}
+function saveSettings() {
+  D.settings.shopName = $("#st-shop").value.trim();
+  D.settings.phone = $("#st-phone").value.trim();
+  D.settings.clientModeCode = $("#st-code").value.trim() || "0000";
+  save(); alert("تسجلات الإعدادات"); go("more");
+}
+async function addUser() {
+  try {
+    await api("/users", { method: "POST", body: { displayName: $("#us-name").value, username: $("#us-user").value, password: $("#us-pass").value } });
+    alert("تزاد المستخدم");
+  } catch (e) { alert(e.message); }
+}
+
+// ---------- العرض ----------
+function render(keepFocus = false) {
+  const app = $("#app");
+  if (!D && view !== "signup") { app.innerHTML = vLogin(); return; }
+  if (view === "signup") { app.innerHTML = vSignup(); return; }
+  if (view === "login") { app.innerHTML = vLogin(); return; }
+  let html = "";
+  switch (view) {
+    case "home": html = vHome(); break;
+    case "dossiers": html = vDossiers(); break;
+    case "clients": html = vClients(); break;
+    case "client-new": html = vClientForm(); break;
+    case "client": html = vClientForm(D.clients.find(c => c.id === param) || {}); break;
+    case "dossier-new": draftItems = []; html = vDossierForm(); break;
+    case "dossier": { const d = D.dossiers.find(x => x.id === param); draftItems = d ? JSON.parse(JSON.stringify(d.items || [])) : []; html = d ? vDossierForm(d) : vDossiers(); break; }
+    case "receipt": { const d = D.dossiers.find(x => x.id === param); html = d ? vReceipt(d) : vDossiers(); break; }
+    case "catalog": html = vCatalog(); break;
+    case "stock": html = vStock(); break;
+    case "product-new": html = vProductForm(); break;
+    case "product": html = vProductForm(D.products.find(p => p.id === param) || {}); break;
+    case "reports": html = vReports(); break;
+    case "backup": html = vBackup(); break;
+    case "settings": html = vSettings(); break;
+    case "more": html = vMore(); break;
+    default: html = vHome();
+  }
+  const activeId = document.activeElement?.id;
+  app.innerHTML = html + tabs();
+  if (keepFocus) { const el = app.querySelector("input"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+}
+
+(async function boot() {
+  const m = location.hash.match(/track=([A-Za-z0-9]+)/);
+  if (m) { // صفحة التتبع بوحدها: بلا منيو، بلا دخول، غير الحالة
+    if (localStorage.getItem("bo_demo") === "1") {
+      try { D = JSON.parse(localStorage.getItem("bo_demo_data")); S.demo = true; } catch {}
+    }
+    await vTrack(m[1]); return;
+  }
+  if (S.demo) { doDemo(); return; }
+  if (S.token) {
+    try { const j = await api("/data"); D = j.data; view = "home"; render(); return; }
+    catch { S.token = ""; }
+  }
+  view = "login"; render();
+})();
