@@ -1,6 +1,1 @@
-{
-  "versionCode": 1,
-  "versionName": "1.0",
-  "apkUrl": "https://baron-optic.vercel.app/baron-optic.apk",
-  "notes": "Baron Optic 1.0"
-}
+{"apkUrl":"https://baron-optic.vercel.app/baron-optic.apk","notes":"Baron Optic 1.1: كود الخروج من وضع الزبون كيتحط قبل أول دخول، والخروج الاحتياطي بكلمة سر المدير","versionCode":2,"versionName":"1.1"}

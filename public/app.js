@@ -31,7 +31,7 @@ function seedDemo() {
   const t = today();
   const tok = () => Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, "0")).join("");
   return {
-    settings: { shopName: "محل مثال", phone: "", clientModeCode: "0000" },
+    settings: { shopName: "محل مثال", phone: "", clientModeCode: "", clientModeCodeSet: false },
     clients: [
       { id: "c1", name: "كريم العلمي (مثال)", phone: "0600000000", mutuelle: "CNSS", lastVisit: t, isDemo: true },
       { id: "c2", name: "سلمى بناني (مثال)", phone: "0600000001", mutuelle: "CNOPS", lastVisit: t, isDemo: true },
@@ -412,12 +412,43 @@ function vCatalog() {
     : `<div style="height:14px"></div><button class="btn dark" onclick="go('product-new')">＋ منتج جديد</button>
        <div style="height:10px"></div><button class="btn gold" onclick="enterClientMode()">وضع الزبون (يخبي المنيو)</button>`}`;
 }
-function enterClientMode() { clientMode = true; go("catalog"); }
-function exitClientMode() {
+// كود الخروج: خاوي = ما محطوطش. الكود الافتراضي القديم 0000 ما بقاش كيتحسب
+// محطوط إلا إلا اختارو المدير بنفسو من بعد هاد التحديث (clientModeCodeSet).
+function clientCode() {
+  const s = D.settings || {};
+  if (s.clientModeCodeSet) return (s.clientModeCode || "").trim();
+  const c = (s.clientModeCode || "").trim();
+  return c === "0000" ? "" : c;
+}
+function enterClientMode() {
+  if (!clientCode()) {
+    alert("ما عندكش كود خروج محطوط. قبل ما تدخل لوضع الزبون، حط كود ديالك (4 حروف ولا أرقام على الأقل) باش تقدر ترجع بيه، ولا خلي الخانة خاوية وبقى برا.");
+    const code = prompt("حط كود الخروج من وضع الزبون (4 على الأقل)");
+    if (code === null || !code.trim()) return;
+    if (code.trim().length < 4) return alert("الكود قصير: خاص 4 حروف ولا أرقام على الأقل. ما دخلناش لوضع الزبون.");
+    const again = prompt("عاود كتب نفس الكود للتأكيد");
+    if (again === null) return;
+    if (again.trim() !== code.trim()) return alert("الكودين ما متطابقينش. ما دخلناش لوضع الزبون.");
+    D.settings.clientModeCode = code.trim();
+    D.settings.clientModeCodeSet = true;
+    save();
+    alert("تسجل كود الخروج. دابا غادي تدخل لوضع الزبون، والرجوع بيه ولا بكلمة سر المدير.");
+  }
+  clientMode = true; go("catalog");
+}
+async function exitClientMode() {
+  if (!clientCode()) { clientMode = false; go("home"); return; } // ما كاين حتى كود: ما يتحبس حتى واحد
   const code = prompt("دخل كود الخروج من وضع الزبون");
   if (code === null) return;
-  if (code === (D.settings.clientModeCode || "0000")) { clientMode = false; go("home"); }
-  else alert("الكود غلط");
+  if (code.trim() === clientCode()) { clientMode = false; go("home"); return; }
+  if (S.demo) return alert("الكود غلط");
+  if (!confirm("الكود غلط. بغيتي تخرج بكلمة سر المدير كحل احتياطي؟")) return;
+  const pass = prompt("دخل كلمة سر المدير");
+  if (pass === null || !pass) return;
+  try {
+    await api("/verify-manager-password", { method: "POST", body: { password: pass } });
+    clientMode = false; go("home");
+  } catch (e) { alert(e.message || "كلمة سر المدير غلاطة"); }
 }
 function vProductForm(p = {}) {
   return `${topbar(p.id ? "المنتج" : "منتج جديد")}
@@ -608,7 +639,8 @@ function vSettings() {
   <div class="card">
     <label>سمية المحل</label><input id="st-shop" value="${esc(D.settings.shopName || "")}">
     <label>تيليفون المحل</label><input id="st-phone" value="${esc(D.settings.phone || "")}">
-    <label>كود الخروج من وضع الزبون</label><input id="st-code" value="${esc(D.settings.clientModeCode || "0000")}">
+    <label>كود الخروج من وضع الزبون</label><input id="st-code" value="${esc(clientCode())}" placeholder="مثلا 1234">
+    <p class="mut">إلا خليتيه خاوي، التطبيق غادي يطلب منك تحط كود قبل أول دخول لوضع الزبون. الرجوع كيكون بالكود ولا بكلمة سر المدير.</p>
     <div style="height:14px"></div>
     <button class="btn" onclick="saveSettings()">سجل</button>
   </div>
@@ -620,9 +652,12 @@ function vSettings() {
     <p class="mut">المستخدم كيخدم على الملفات والزبناء، وما كيشوفش التقارير والربح وكلفة الشراء.</p></div>` : ""}`;
 }
 function saveSettings() {
+  const code = $("#st-code").value.trim();
+  if (code && code.length < 4) return alert("كود الخروج قصير: خاص 4 حروف ولا أرقام على الأقل، ولا خليه خاوي.");
   D.settings.shopName = $("#st-shop").value.trim();
   D.settings.phone = $("#st-phone").value.trim();
-  D.settings.clientModeCode = $("#st-code").value.trim() || "0000";
+  D.settings.clientModeCode = code;
+  D.settings.clientModeCodeSet = !!code;
   save(); alert("تسجلات الإعدادات"); go("more");
 }
 async function addUser() {
