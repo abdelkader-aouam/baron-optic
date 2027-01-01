@@ -241,3 +241,20 @@ label{display:block;font-size:13px;color:var(--mut);margin:12px 0 5px;font-weigh
   .desk-foot .sync{color:var(--green)}
   @media (max-width:1280px){.desk-grid-main{grid-template-columns:1.6fr 1.2fr}.desk-grid-main .dpanel:last-child{grid-column:1/-1}.dstats{grid-template-columns:repeat(2,1fr)}}
 }
+/* ===== 1.4.4 قاعدة الديمو: كل زر/أيقونة خدام ===== */
+button.demo-strip{width:100%;font:inherit;cursor:pointer;text-align:inherit;background:none}
+button.brand-side,button.city-pill,button.date-line{background:none;border:0;color:inherit;font:inherit;cursor:pointer;min-height:48px}
+button.city-pill{border:1.5px solid var(--line)}
+button.hero{width:100%;font:inherit;color:#fff;cursor:pointer;text-align:right}
+button.warn{width:100%;font:inherit;cursor:pointer;text-align:right}
+button.stat{font:inherit;color:inherit;cursor:pointer;text-align:right}
+button.pill{background:none;color:inherit;font:inherit;cursor:pointer;min-height:48px}
+button.stage{width:100%;background:none;border:0;color:inherit;font:inherit;cursor:pointer;text-align:left;padding:0}
+.month-row{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:none;border:0;border-bottom:1px dashed rgba(255,255,255,.12);color:inherit;font:inherit;cursor:pointer;text-align:right;padding:12px 0;min-height:56px}
+.month-row:last-child{border-bottom:0}
+.prod,.cat-card{cursor:pointer}
+a.qrbox{display:block;text-decoration:none}
+button.side-brand,button.side-user{background:none;border:0;color:inherit;font:inherit;cursor:pointer;text-align:inherit;width:100%}
+button.desk-date{background:none;border:0;color:inherit;font:inherit;cursor:pointer;text-align:left;min-height:52px}
+button.dstat{font:inherit;color:inherit;cursor:pointer;text-align:left;width:100%}
+.desk-foot button.sync{background:none;border:0;font:inherit;cursor:pointer;min-height:48px}
