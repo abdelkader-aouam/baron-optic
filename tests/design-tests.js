@@ -15,9 +15,9 @@ t("no emoji in app.js", () => assert(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.
 t("fake only demo strip", () => assert(app.includes("عينة — بيانات مثال") && app.includes("S.demo ?")));
 t("demo numbers 7/12/5 seed", () => assert(app.includes("enrichDemo") && app.includes("i < 6")));
 t("prescription gate untouched text", () => assert(app.includes("ما كيحسب حتى قياس") || app.includes("validateRx")));
-t("activation 1 minute text kept", () => assert(app.includes("صالح غير دقيقة وحدة")));
-t("version 1.4", () => { assert.strictEqual(ver.versionName, "1.4"); assert.strictEqual(pkg.version, "1.4.0"); });
-t("versionCode unchanged (no new APK)", () => assert.strictEqual(ver.versionCode, 4));
+t("activation 15 minutes text", () => assert(app.includes("الكود صالح 15 دقيقة") && !app.includes("دقيقة وحدة")));
+t("version 1.4.1", () => { assert.strictEqual(ver.versionName, "1.4.1"); assert.strictEqual(pkg.version, "1.4.1"); });
+t("versionCode 5", () => assert.strictEqual(ver.versionCode, 5));
 t("icons exist", () => ["icon-192.png","icon-512.png","logo.png"].forEach(f => assert(fs.existsSync(__dirname + "/../public/" + f), f)));
 t("no delivery card faked", () => assert(!app.includes("توصيل سريع")));
 console.log(n + "/" + n + " design tests passed");
