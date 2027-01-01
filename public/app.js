@@ -130,8 +130,19 @@ function tabs() {
   const t = [["home", "الرئيسية", "home"], ["dossiers", "الطلبات", "clip"], ["mesures", "القياسات", "eye"], ["clients", "الزبناء", "users"], ["more", "المزيد", "dots"]];
   const active = { home: "home", dossiers: "dossiers", "dossier-new": "dossiers", dossier: "dossiers", receipt: "dossiers",
     mesures: "mesures", clients: "clients", "client-new": "clients", client: "clients" }[view] || "more";
-  return `<nav class="tabs"><div class="inner">${t.map(([v, l, i]) =>
-    `<button class="${active === v ? "on" : ""}" onclick="go('${v}')">${icon(i)}${l}</button>`).join("")}</div></nav>`;
+  const inProg = D ? D.dossiers.filter(d => d.status === "progress").length : 0;
+  const desk = [["home","Tableau de bord","grid"],["dossiers","Ventes","chart"],["dossiers","Commandes","clip",inProg],["clients","Clients","users"],["mesures","Ordonnances","eye"],["stock","Montures","glasses"],["stock","Verres","eye"],["dossiers","Atelier","box"],["stock","Stock","box"],["reports","Comptabilité","chart"],["reports","Rapports","chart"],["more","Paramètres","dots"]];
+  const deskActive = { home:"Tableau de bord", dossiers:"Commandes", "dossier-new":"Commandes", dossier:"Commandes", receipt:"Ventes", mesures:"Ordonnances", clients:"Clients", "client-new":"Clients", client:"Clients", stock:"Stock", reports:"Rapports", catalog:"Montures" }[view] || "Paramètres";
+  return `<nav class="tabs">
+    <div class="side-brand"><img src="logo.png" alt=""><div><b>BARON</b><span>— OPTIC —</span></div></div>
+    <div class="inner mob-nav">${t.map(([v, l, i]) =>
+    `<button class="${active === v ? "on" : ""}" onclick="go('${v}')">${icon(i)}${l}</button>`).join("")}</div>
+    <div class="desk-nav">${desk.map(([v, l, i, badge]) =>
+    `<button class="${deskActive === l ? "on" : ""}" onclick="go('${v}')">${icon(i)}<span>${l}</span>${badge ? `<em>${badge}</em>` : ""}</button>`).join("")}
+      <div class="side-promo">${icon("glasses")}<b>Nouvelle collection</b><span>${D ? esc(D.settings.shopName || "Baron Optic") : "Baron Optic"}</span>
+      <button onclick="go('catalog')">Voir le catalogue →</button></div>
+      <div class="side-user"><span class="avatar">${icon("glasses")}</span><div><b>${esc(S.name || "Baron Optic")}</b><span>${S.demo ? "عينة مثال" : S.role === "manager" ? "Gérant" : "Utilisateur"}${D && D.settings.city ? " • " + esc(D.settings.city) : ""}</span></div></div>
+    </div></nav>`;
 }
 function topbar(title, sub = "") {
   return `<div class="topbar"><button class="back" onclick="history.back();go('home')" aria-label="رجوع">›</button>
@@ -294,7 +305,7 @@ function vHome() {
       <span class="svc-txt"><b>${title}</b><span>${sub}</span></span>
       <span class="svc-chev">${icon("chev")}</span>
     </button>`;
-  return `${S.demo ? `<div class="demo-strip"><span>عينة — بيانات مثال، ماشي حقيقية</span><span>للتجربة فقط</span></div>` : ""}
+  return `${deskHome({t,sales,paid,low,ready,onWay})}<div class="mob-home">${S.demo ? `<div class="demo-strip"><span>عينة — بيانات مثال، ماشي حقيقية</span><span>للتجربة فقط</span></div>` : ""}
   <div class="home-head">
     <div class="brand-side">
       <img src="logo.png" alt="">
@@ -345,7 +356,96 @@ function vHome() {
     <div class="list-item" onclick="go('dossier',decodeURIComponent('${jsArg(d.id)}'))">
       <div><b>${esc(clientOf(d).name)}</b><div class="mut">${esc(d.number)} · الباقي ${money((+d.total || 0) - (+d.paid || 0))}</div></div>
       <span class="badge ${STATUS[d.status][1]}">${STATUS[d.status][0]}</span>
-    </div>`).join("") : '<p class="mut">ما كاينة حتى طلبية مفتوحة.</p>'}</div>`;
+    </div>`).join("") : '<p class="mut">ما كاينة حتى طلبية مفتوحة.</p>'}</div></div>`;
+}
+
+function deskHome({t,sales,low,ready,onWay}) {
+  const dayMs = 86400000, now = new Date(t + "T12:00:00");
+  const iso = d => d.toISOString().slice(0,10);
+  const yest = iso(new Date(now - dayMs));
+  const ySales = D.dossiers.filter(d=>d.createdAt===yest).reduce((a,d)=>a+(+d.total||0),0);
+  const vs = ySales ? ((sales-ySales)/ySales*100) : null;
+  const frames = D.products.filter(p=>/كادر|كوادر|monture/i.test((p.cat||"")+" "+(p.name||"")));
+  const lensesLow = D.products.filter(p=>/زجاج|verre/i.test((p.cat||"")+" "+(p.name||"")) && (+p.qty||0) <= (+p.alertAt ?? 2));
+  const urgent = lensesLow.filter(p=>(+p.qty||0)===0).length;
+  const days = [...Array(7)].map((_,i)=>{ const d=new Date(now-(6-i)*dayMs); const k=iso(d);
+    return {k, lab:d.toLocaleDateString("fr-FR",{weekday:"short",day:"2-digit"}),
+      v:D.dossiers.filter(x=>x.createdAt===k).reduce((a,x)=>a+(+x.total||0),0)}; });
+  const max = Math.max(...days.map(d=>d.v),0);
+  const pts = days.map((d,i)=>`${(i*100/6).toFixed(1)},${max?(92-d.v/max*80):92}`).join(" ");
+  const chart = max ? `<svg class="rev-chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="Revenu des ventes">
+      <polygon points="0,100 ${pts} 100,100" fill="rgba(212,175,55,.28)"/>
+      <polyline points="${pts}" fill="none" stroke="#d4af37" stroke-width="1.6"/></svg>
+    <div class="rev-days">${days.map(d=>`<span>${esc(d.lab)}</span>`).join("")}</div>`
+    : `<p class="mut desk-empty">Aucune vente sur les 7 derniers jours — le graphique se remplira avec vos ventes réelles.</p>`;
+  const readyList = D.dossiers.filter(d=>d.status==="ready").slice(0,3);
+  const totalSt = Math.max(D.dossiers.length,1);
+  const stage = (lab,n,cls)=>`<div class="stage"><div><span>${lab}</span><b>${n}</b></div>
+    <div class="bar ${cls}"><i style="width:${Math.round(n/totalSt*100)}%"></i></div><span>${Math.round(n/totalSt*100)}%</span></div>`;
+  const delivered = D.dossiers.filter(d=>d.status==="delivered").length;
+  const rxFmt = v => v && v.sph ? `${esc(v.sph)}${v.cyl?" "+esc(v.cyl):""}${v.axis?`<br><small>${esc(v.axis)}°</small>`:""}` : "—";
+  const recent = [...D.dossiers].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).slice(0,5);
+  const cats = ["الكل",...new Set(D.products.map(p=>p.cat).filter(Boolean))];
+  const catalogue = D.products.filter(p=>catFilter==="الكل"||p.cat===catFilter).slice(0,4);
+  const dateFr = new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date());
+  const firstName = esc((S.name||"").replace(/\s*\(مثال\)\s*/,"").split(" ")[0] || "Baron");
+  const stat=(ic,lab,val,sub,extra="")=>`<div class="dstat"><span class="dstat-ic">${icon(ic)}</span><div>
+    <div class="dstat-lab">${lab}</div><div class="dstat-val">${val}</div><div class="dstat-sub">${sub}</div>${extra}</div></div>`;
+  return `<section class="desk-home" dir="ltr">
+  ${S.demo?`<div class="demo-strip"><span>عينة — بيانات مثال، ماشي حقيقية</span><span>للتجربة فقط</span></div>`:""}
+  <header class="desk-top">
+    <div><h1>Bonjour, ${firstName}</h1><p>Voici l'activité de votre magasin aujourd'hui.</p></div>
+    <label class="desk-search">${icon("search")}<input placeholder="Rechercher un client, une commande, une monture..." value="${esc(searchQ)}"
+      onchange="searchQ=this.value;go('dossiers')"><kbd>⌘K</kbd></label>
+    <div class="desk-date">${icon("cal")}<div><b>${esc(dateFr)}</b><span>${esc(D.settings.city||"Maroc")}</span></div></div>
+    <button class="bell" onclick="go('dossiers')" aria-label="Alertes">${icon("bell")}${ready?'<span class="dot"></span>':""}</button>
+    <button class="desk-cta" onclick="go('dossier-new')">+ Nouvelle vente</button>
+  </header>
+  <div class="dstats">
+    ${stat("chart","Ventes aujourd'hui",money(sales).replace("د.م.","MAD"), vs===null?"— vs hier":`${vs>=0?"↑":"↓"} ${vs>=0?"+":""}${vs.toFixed(1).replace(".",",")}% vs hier`)}
+    ${stat("clip","Commandes en cours",onWay,"commandes",`<div class="dstat-sub up">↑ +${D.dossiers.filter(d=>d.createdAt===t&&d.status==="progress").length} aujourd'hui</div>`)}
+    ${stat("glasses","Stock montures",frames.reduce((a,p)=>a+(+p.qty||0),0),"références",`<div class="dstat-sub warn-t">${low.length} en rupture bientôt</div>`)}
+    ${stat("eye","Verres à commander",lensesLow.length,"à passer",urgent?`<div class="dstat-sub warn-t">${urgent} urgents</div>`:"")}
+  </div>
+  <div class="desk-grid-main">
+    <div class="dpanel rev"><div class="dpanel-head"><div><h2>Revenu des ventes</h2><p>7 derniers jours (MAD)</p></div><span class="pill">7 jours</span></div>${chart}</div>
+    <div class="dpanel"><div class="dpanel-head"><h2>Alertes <span class="red-dot"></span></h2><button class="link-gold" onclick="go('dossiers')">Tout voir</button></div>
+      <p class="mut">Lunettes prêtes</p>
+      ${readyList.length?readyList.map(d=>`<button class="alert-row" onclick="go('dossier',decodeURIComponent('${jsArg(d.id)}'))">
+        <span class="ok-ic">OK</span><span class="grow"><b>Lunettes prêtes à remettre</b><small>${esc(clientOf(d).name)} • ${esc(d.number)}</small></span>
+        <span class="badge b-ready">Prêt</span></button>`).join(""):'<p class="mut desk-empty">Aucune lunette prête pour le moment.</p>'}
+      ${low.length?`<button class="alert-low" onclick="go('stock')">Stock faible : ${esc(low[0].name)} (${+low[0].qty||0}) ›</button>`:""}
+    </div>
+    <div class="dpanel"><div class="dpanel-head"><div><h2>Statut Atelier</h2><p>Production du jour</p></div><button class="link-gold" onclick="go('dossiers')">Détails →</button></div>
+      ${stage("En cours",onWay,"")}${stage("Prêt à remettre",ready,"green")}${stage("Livré",delivered,"green")}
+    </div>
+  </div>
+  <div class="desk-grid-low">
+    <div class="dpanel"><div class="dpanel-head"><div><h2>Ordonnances clients récentes</h2><p>Dernier relevé • OD / OG</p></div>
+      <span><button class="link-gold" onclick="go('mesures')">Voir tout →</button>
+      <button class="btn sm dark" onclick="go('dossier-new')">+ Nouvelle ordonnance</button></span></div>
+      ${recent.length?`<table class="desk-table ord-table"><thead><tr><th>Client</th><th>OD Sph. Cyl. Axe</th><th>OG Sph. Cyl. Axe</th><th>Add.</th><th>Date</th><th>Statut</th></tr></thead>
+      <tbody>${recent.map(d=>`<tr onclick="go('dossier',decodeURIComponent('${jsArg(d.id)}'))">
+        <td><b>${esc(clientOf(d).name)}</b><br><small>${esc(d.number)}</small></td>
+        <td>${rxFmt(d.rx?.OD?.far)}</td><td>${rxFmt(d.rx?.OG?.far)}</td>
+        <td>${esc(d.rx?.addition||"—")}</td><td>${esc(d.createdAt||"")}</td>
+        <td><span class="badge ${STATUS[d.status][1]}">${{progress:"En cours",ready:"Prête",delivered:"Livrée"}[d.status]}</span></td></tr>`).join("")}</tbody></table>`
+      :'<p class="mut desk-empty">Aucune ordonnance enregistrée.</p>'}
+    </div>
+    <div class="dpanel"><div class="dpanel-head"><div><h2>Catalogue montures</h2><p>Sélection du moment</p></div>
+      <button class="link-gold" onclick="go('catalog')">Tout voir →</button></div>
+      <div class="chips">${cats.map(c=>`<button class="chip ${catFilter===c?"on":""}" onclick="catFilter=decodeURIComponent('${jsArg(c)}');render()">${c==="الكل"?"Toutes":esc(c)}</button>`).join("")}</div>
+      ${catalogue.length?`<div class="cat-grid">${catalogue.map(p=>`<div class="cat-card">
+        ${safeImg(p.image)?`<img src="${safeImg(p.image)}" alt="">`:`<div class="ph">${icon("glasses")}</div>`}
+        <b>${esc(p.name)}</b><small>${esc(p.cat||"")} • Stock ${+p.qty||0}</small>
+        <div class="cat-foot"><span class="price">${money(p.price).replace("د.م.","MAD")}</span>
+        <button aria-label="Nouvelle vente" onclick="go('dossier-new')">+</button></div></div>`).join("")}</div>`
+      :'<p class="mut desk-empty">Aucune monture dans le catalogue.</p>'}
+    </div>
+  </div>
+  <footer class="desk-foot"><span>BARON Optic • ${esc(D.settings.shopName||"")} ${D.settings.city?"• "+esc(D.settings.city):""}</span>
+  <span class="sync">Synchronisé</span></footer>
+  </section>`;
 }
 
 function vMesures() {
@@ -373,7 +473,10 @@ function vDossiers() {
   return `<h1>الملفات</h1>
   <input placeholder="قلب بالسمية ولا رقم الملف" value="${esc(searchQ)}" oninput="searchQ=this.value;render(true)">
   <div style="height:10px"></div><button class="btn dark" onclick="go('dossier-new')">＋ ملف جديد</button>
-  <div class="card">${list.length ? list.map(d => `
+  <div class="card desk-card"><table class="desk-table"><thead><tr><th>الزبون</th><th>رقم الملف</th><th>المجموع</th><th>المخلص</th><th>الباقي</th><th>الحالة</th></tr></thead>
+  <tbody>${list.map(d => `<tr onclick="go('dossier',decodeURIComponent('${jsArg(d.id)}'))"><td><b>${esc(clientOf(d).name)}</b></td><td>${esc(d.number)}</td><td>${money(d.total)}</td><td>${money(d.paid)}</td><td>${money((+d.total || 0) - (+d.paid || 0))}</td><td><span class="badge ${STATUS[d.status][1]}">${STATUS[d.status][0]}</span></td></tr>`).join("")}</tbody></table>
+  ${list.length ? "" : '<p class="mut">ما كاين حتى ملف.</p>'}</div>
+  <div class="card mob-card">${list.length ? list.map(d => `
     <div class="list-item" onclick="go('dossier',decodeURIComponent('${jsArg(d.id)}'))">
       <div><b>${esc(clientOf(d).name)}</b><div class="mut">${esc(d.number)} · ${money(d.total)} · الباقي ${money((+d.total || 0) - (+d.paid || 0))}</div></div>
       <span class="badge ${STATUS[d.status][1]}">${STATUS[d.status][0]}</span>
@@ -665,7 +768,10 @@ function saveProduct(id) {
 }
 function vStock() {
   return `${topbar("المخزون")}
-  <div class="card">${D.products.map(p => `
+  <div class="card desk-card"><table class="desk-table"><thead><tr><th>المنتج</th><th>النوع</th><th>الثمن</th><th>الكمية</th><th>الحالة</th></tr></thead>
+  <tbody>${D.products.map(p => `<tr onclick="go('product',decodeURIComponent('${jsArg(p.id)}'))"><td><b>${esc(p.name)}</b></td><td>${esc(p.cat)}</td><td>${money(p.price)}</td><td>${+p.qty || 0}</td><td>${(+p.qty || 0) <= (+p.alertAt ?? 2) ? '<span class="badge b-low">قرب يسالي</span>' : '<span class="badge b-ready">متوفر</span>'}</td></tr>`).join("")}</tbody></table>
+  ${D.products.length ? "" : '<p class="mut">ما كاين حتى منتج.</p>'}</div>
+  <div class="card mob-card">${D.products.map(p => `
     <div class="list-item" onclick="go('product',decodeURIComponent('${jsArg(p.id)}'))">
       <div><b>${esc(p.name)}</b><div class="mut">${esc(p.cat)} · ${money(p.price)}</div></div>
       <div class="center"><b>الكمية: ${+p.qty || 0}</b>
