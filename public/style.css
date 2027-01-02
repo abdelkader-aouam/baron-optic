@@ -258,3 +258,13 @@ button.side-brand,button.side-user{background:none;border:0;color:inherit;font:i
 button.desk-date{background:none;border:0;color:inherit;font:inherit;cursor:pointer;text-align:left;min-height:52px}
 button.dstat{font:inherit;color:inherit;cursor:pointer;text-align:left;width:100%}
 .desk-foot button.sync{background:none;border:0;font:inherit;cursor:pointer;min-height:48px}
+
+/* ===== دخول PC: شاشة كاملة بلا إزاحة سايدبار (≥1024px) ===== */
+@media (min-width:1024px){
+  body:has(#li-user) #app{margin:0 auto;max-width:980px;padding:44px 40px 64px}
+  body:has(#li-user) .tabs{display:none!important}
+  body:has(#li-user) .logo{width:150px;height:150px}
+  body:has(#li-user) h1{font-size:48px}
+  body:has(#li-user) .card{padding:34px 40px}
+  body:has(#li-user) input,body:has(#li-user) .btn{max-width:none;width:100%}
+}
