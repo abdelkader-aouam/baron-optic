@@ -1,4 +1,4 @@
-// اختبارات قاعدة الديمو 1.4.5 — كل زر/أيقونة في العينة خدام ببيانات مثال محلية
+// اختبارات قاعدة الديمو 1.4.6 — كل زر/أيقونة في العينة خدام ببيانات مثال محلية
 const fs = require("fs"), assert = require("assert");
 const app = fs.readFileSync(__dirname + "/../public/app.js", "utf8");
 const css = fs.readFileSync(__dirname + "/../public/style.css", "utf8");
@@ -6,9 +6,9 @@ const ver = JSON.parse(fs.readFileSync(__dirname + "/../public/version.json", "u
 const pkg = JSON.parse(fs.readFileSync(__dirname + "/../package.json", "utf8"));
 let n = 0; const t = (name, fn) => { fn(); n++; console.log("ok -", name); };
 
-t("version 1.4.5 both files, versionCode stays 5 (APK loads live site)", () => {
-  assert.strictEqual(ver.versionName, "1.4.5");
-  assert.strictEqual(pkg.version, "1.4.5");
+t("version 1.4.6 both files, versionCode stays 5 (APK loads live site)", () => {
+  assert.strictEqual(ver.versionName, "1.4.6");
+  assert.strictEqual(pkg.version, "1.4.6");
   assert.strictEqual(ver.versionCode, 5);
 });
 t("no dead button: every <button> has onclick", () => {

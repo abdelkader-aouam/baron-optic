@@ -25,7 +25,7 @@ console.log(n + "/" + n + " design tests passed");
 t("desktop breakpoint sidebar", () => assert(css.includes("@media (min-width:1024px)") && css.includes(".side-brand") && app.includes("side-brand")));
 t("desktop wide tables", () => assert(app.includes("desk-table") && css.includes(".desk-table") && css.includes(".mob-card{display:none}")));
 t("desktop dashboard grid", () => assert(css.includes("grid-template-columns:repeat(4,1fr)")));
-t("version 1.4.5", () => { assert.strictEqual(ver.versionName, "1.4.5"); assert.strictEqual(pkg.version, "1.4.5"); });
+t("version 1.4.6", () => { assert.strictEqual(ver.versionName, "1.4.6"); assert.strictEqual(pkg.version, "1.4.6"); });
 // desktop 1.4.3 copy-picture BARON OPTIC
 t("desktop sidebar left nav", () => ["Tableau de bord","Commandes","Ordonnances","Montures","Atelier","Paramètres","Nouvelle collection"].forEach(x=>assert(app.includes(x),x)));
 t("desktop top greeting search cta", () => ["Bonjour,","Rechercher un client, une commande, une monture","Nouvelle vente"].forEach(x=>assert(app.includes(x),x)));

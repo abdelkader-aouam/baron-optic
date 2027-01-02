@@ -1,6 +1,6 @@
 {
   "apkUrl": "https://baron-optic.vercel.app/baron-optic.apk",
-  "notes": "Baron Optic 1.4.5: شاشة الدخول في PC ولات بعرض كامل بحال الداشبورد، ماشي عمود تيليفون؛ التيليفون ما تبدلش.",
+  "notes": "Baron Optic 1.4.6: إصلاح واجهة PC — الشريط الجانبي رجع لبلاصتو على اليسار والمحتوى ما بقاش يدخل تحتو ولا يتقص؛ التيليفون ما تبدلش.",
   "versionCode": 5,
-  "versionName": "1.4.5"
+  "versionName": "1.4.6"
 }
